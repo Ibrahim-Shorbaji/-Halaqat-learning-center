@@ -1,6 +1,7 @@
 package com.qurancenter.quran_center.dto.request;
 
 import com.qurancenter.quran_center.dto.ScheduleSlotDto;
+import com.qurancenter.quran_center.enums.HalqaFocus;
 import jakarta.validation.Valid;
 import lombok.Data;
 
@@ -15,4 +16,5 @@ public class UpdateHalqaRequest {
 
     private Integer maxStudents;
     private Long sheikhId;
+    private HalqaFocus focus;
 }

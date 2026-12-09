@@ -10,6 +10,8 @@ import useSavedRolls from '../../lib/useSavedRolls'
 import { Button, Card, EmptyState, Pill, StatTile } from '../../components/ui'
 import './dashboardPage.css'
 
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const StaffDashboard = () => {
     const { user } = useAuth()
     const navigate = useNavigate()
@@ -52,13 +54,13 @@ const StaffDashboard = () => {
 
     const stats = isAdmin
         ? [
-            { label: 'Students', value: summary?.totalStudents ?? '—', sub: `${summary?.totalHalqas ?? 0} circles in the centre` },
+            { label: 'Students', value: summary?.totalStudents ?? '—', sub: `${plural(summary?.totalHalqas ?? 0, 'circle')} in the centre` },
             { label: 'Sheikhs', value: summary?.totalSheikhs ?? '—', sub: 'teaching staff' },
             { label: 'Circles today', value: todaysCircles.length, sub: `of ${halqas.length} total` },
             { label: 'Attendance', value: rate != null ? `${rate}%` : '—', sub: 'this month', tone: 'var(--hh-green-700)' },
         ]
         : [
-            { label: 'My students', value: summary?.totalStudents ?? '—', sub: `${summary?.totalHalqas ?? 0} circles I teach` },
+            { label: 'My students', value: summary?.totalStudents ?? '—', sub: `${plural(summary?.totalHalqas ?? 0, 'circle')} I teach` },
             { label: 'Circles today', value: todaysCircles.length, sub: 'on my schedule' },
             { label: 'Homework to review', value: summary?.pendingHomeworkCount ?? '—', sub: summary?.pendingHomeworkCount ? 'waiting on you' : 'queue clear', tone: summary?.pendingHomeworkCount ? 'var(--hh-danger)' : 'var(--hh-green-700)' },
             { label: 'Attendance', value: rate != null ? `${rate}%` : '—', sub: 'this month', tone: 'var(--hh-green-700)' },
@@ -95,7 +97,7 @@ const StaffDashboard = () => {
                                 <div className="hh-circle-main">
                                     <div className="hh-list-title">{halqa.name}</div>
                                     <div className="hh-list-sub">
-                                        {halqa.currentStudents ?? 0} students
+                                        {plural(halqa.currentStudents ?? 0, 'student')}
                                         {halqa.focus ? ` · ${focusLabel(halqa.focus)}` : ''}
                                         {halqa.sheikhName ? ` · ${halqa.sheikhName}` : ''}
                                     </div>
@@ -113,8 +115,8 @@ const StaffDashboard = () => {
                 <Card>
                     <Card.Header title="Needs your review" />
                     <EmptyState>
-                        The review queue needs the pending-homework endpoint (B10).
-                        Homework is reviewable from each student’s profile meanwhile.
+                        Homework to review shows up on each student’s profile,
+                        under the Homework tab.
                     </EmptyState>
                 </Card>
             </div>

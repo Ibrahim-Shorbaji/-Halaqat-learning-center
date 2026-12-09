@@ -4,6 +4,7 @@ import { getAllSheikhs, deleteSheikh } from '../../api/sheikhApi'
 import { useAuth } from '../../store/authStore.jsx'
 import { useToast } from '../../store/toastContext'
 import { shortDate } from '../../lib/format'
+import { riwayahLabel } from '../../constants/sheikh'
 import {
     Avatar, Button, DataTable, EmptyState, Modal, Pill,
 } from '../../components/ui'
@@ -100,12 +101,12 @@ const SheikhsPage = () => {
 
                                 <div className="hh-cell">
                                     {hasHalqas
-                                        ? `${sheikh.halqaCount} ${sheikh.halqaCount === 1 ? 'halqa' : 'halqas'}`
+                                        ? sheikh.halqaNames?.join(', ')
+                                            || `${sheikh.halqaCount} ${sheikh.halqaCount === 1 ? 'halqa' : 'halqas'}`
                                         : 'Unassigned'}
                                 </div>
 
-                                {/* Riwayah and student count arrive with B4. */}
-                                <div className="hh-cell">{sheikh.ijazah || '—'}</div>
+                                <div className="hh-cell">{riwayahLabel(sheikh.ijazah)}</div>
                                 <div className="hh-cell-mono">{sheikh.studentCount ?? '—'}</div>
 
                                 <div>

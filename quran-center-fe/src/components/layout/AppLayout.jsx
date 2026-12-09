@@ -8,6 +8,7 @@ import { APP_NAME, CENTER_NAME } from '../../lib/brand'
 import { getAllStudents } from '../../api/studentApi'
 import { getAllSheikhs } from '../../api/sheikhApi'
 import { getAllHalqas } from '../../api/halqaApi'
+import { onRosterChange } from '../../api/axiosInstance'
 import logo from '../../assets/logo.png'
 import './appLayout.css'
 
@@ -75,8 +76,8 @@ const Shell = () => {
     const items = NAV[role] || []
     const { crumb, title } = override || routeMeta(pathname, role, displayName)
 
-    // Nav badges. Fetched once for the life of the layout; the endpoints scope
-    // themselves per role, so a sheikh's numbers narrow once B12 lands.
+    // Nav badges. The endpoints scope themselves per role (B12), and any roster
+    // write anywhere in the app triggers a reload, so the numbers stay current.
     useEffect(() => {
         if (!role || role === 'STUDENT') return
 
@@ -94,6 +95,7 @@ const Shell = () => {
             })
         }
         load()
+        return onRosterChange(load)
     }, [role])
 
     const handleSearch = (e) => {

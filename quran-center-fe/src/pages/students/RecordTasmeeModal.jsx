@@ -7,6 +7,11 @@ import { Banner, Button, Field, Input, Modal, Select } from '../../components/ui
 
 const today = () => new Date().toISOString().slice(0, 10)
 
+// Both ayahs are required by the server; a blank one used to come back as a 400.
+const ayahError = (value) => (/^[1-9]\d*$/.test(String(value).trim())
+    ? null
+    : 'Enter the ayah number.')
+
 const blank = () => ({
     sheikhId: '',
     sessionDate: today(),
@@ -34,10 +39,12 @@ const RecordTasmeeModal = ({ open, onClose, onSaved, student }) => {
             sheikhId: !v.sheikhId ? 'Choose the sheikh who heard it.' : null,
             sessionDate: !v.sessionDate ? 'Pick the session date.' : null,
             fromSurah: !v.fromSurah.trim() ? 'Say where the recitation started.' : null,
+            fromAyah: ayahError(v.fromAyah),
             toSurah: !v.toSurah.trim() ? 'Say where it ended.' : null,
-            grade: v.grade === '' || Number.isNaN(Number(v.grade))
-                || Number(v.grade) < 0 || Number(v.grade) > 10
-                ? 'Grade must be a number between 0 and 10.'
+            toAyah: ayahError(v.toAyah),
+            // The server stores a whole-number grade.
+            grade: !/^\d+$/.test(String(v.grade).trim()) || Number(v.grade) > 10
+                ? 'Grade must be a whole number from 0 to 10.'
                 : null,
         }),
     })
@@ -69,9 +76,9 @@ const RecordTasmeeModal = ({ open, onClose, onSaved, student }) => {
             sheikhId: Number(values.sheikhId),
             sessionDate: values.sessionDate,
             fromSurah: values.fromSurah.trim(),
-            fromAyah: values.fromAyah === '' ? null : Number(values.fromAyah),
+            fromAyah: Number(values.fromAyah),
             toSurah: values.toSurah.trim(),
-            toAyah: values.toAyah === '' ? null : Number(values.toAyah),
+            toAyah: Number(values.toAyah),
             grade: Number(values.grade),
             mistakes: values.mistakes.trim() || null,
             sheikhNotes: values.sheikhNotes.trim() || null,
@@ -117,7 +124,7 @@ const RecordTasmeeModal = ({ open, onClose, onSaved, student }) => {
                     <Input {...form.field('fromSurah')} placeholder="Al-Kahf" />
                 </Field>
 
-                <Field label="From ayah">
+                <Field label="From ayah" error={form.errors.fromAyah}>
                     <Input {...form.field('fromAyah')} mono inputMode="numeric" placeholder="1" />
                 </Field>
 
@@ -125,12 +132,12 @@ const RecordTasmeeModal = ({ open, onClose, onSaved, student }) => {
                     <Input {...form.field('toSurah')} placeholder="Al-Kahf" />
                 </Field>
 
-                <Field label="To ayah">
+                <Field label="To ayah" error={form.errors.toAyah}>
                     <Input {...form.field('toAyah')} mono inputMode="numeric" placeholder="20" />
                 </Field>
 
                 <Field label="Grade" error={form.errors.grade}>
-                    <Input {...form.field('grade')} mono inputMode="decimal" placeholder="9" />
+                    <Input {...form.field('grade')} mono inputMode="numeric" placeholder="9" />
                 </Field>
 
                 <Field label="Mistakes" hint="optional">

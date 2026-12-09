@@ -3,19 +3,23 @@ package com.qurancenter.quran_center.service;
 import com.qurancenter.quran_center.dto.request.CreateSheikhRequest;
 import com.qurancenter.quran_center.dto.request.UpdateSheikhRequest;
 import com.qurancenter.quran_center.dto.response.SheikhResponse;
+import com.qurancenter.quran_center.entity.Halqa;
 import com.qurancenter.quran_center.entity.Sheikh;
 import com.qurancenter.quran_center.entity.User;
 import com.qurancenter.quran_center.enums.Role;
 import com.qurancenter.quran_center.exception.BusinessException;
 import com.qurancenter.quran_center.exception.ResourceNotFoundException;
 import com.qurancenter.quran_center.repository.SheikhRepository;
+import com.qurancenter.quran_center.repository.TasmeeReportRepository;
 import com.qurancenter.quran_center.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -24,13 +28,15 @@ public class SheikhServiceImpl implements SheikhService {
 
     private final SheikhRepository sheikhRepository;
     private final UserRepository userRepository;
+    private final TasmeeReportRepository tasmeeReportRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
     public List<SheikhResponse> getAllSheikhs() {
+        Map<Long, Double> averageGrades = loadAverageGrades();
         return sheikhRepository.findAll()
                 .stream()
-                .map(this::mapToResponse)
+                .map(sheikh -> mapToResponse(sheikh, averageGrades))
                 .collect(Collectors.toList());
     }
 
@@ -64,6 +70,7 @@ public class SheikhServiceImpl implements SheikhService {
         // 3. Create Sheikh
         Sheikh sheikh = Sheikh.builder()
                 .user(user)
+                .ijazah(request.getIjazah())
                 .build();
         sheikhRepository.save(sheikh);
 
@@ -82,6 +89,10 @@ public class SheikhServiceImpl implements SheikhService {
         if (request.getEmail() != null) user.setEmail(request.getEmail());
         userRepository.save(user);
 
+        if (request.getIjazah() != null) sheikh.setIjazah(request.getIjazah());
+        if (request.getOnLeave() != null) sheikh.setOnLeave(request.getOnLeave());
+        sheikhRepository.save(sheikh);
+
         return mapToResponse(sheikh);
     }
 
@@ -93,7 +104,22 @@ public class SheikhServiceImpl implements SheikhService {
         sheikhRepository.delete(sheikh);
     }
 
+    // One grouped query, so listing N sheikhs costs one query, not N
+    private Map<Long, Double> loadAverageGrades() {
+        Map<Long, Double> averageGrades = new HashMap<>();
+        for (Object[] row : tasmeeReportRepository.averageGradePerSheikh()) {
+            double average = ((Number) row[1]).doubleValue();
+            averageGrades.put((Long) row[0], Math.round(average * 10) / 10.0);
+        }
+        return averageGrades;
+    }
+
     private SheikhResponse mapToResponse(Sheikh sheikh) {
+        return mapToResponse(sheikh, loadAverageGrades());
+    }
+
+    private SheikhResponse mapToResponse(Sheikh sheikh, Map<Long, Double> averageGrades) {
+        List<Halqa> halqas = sheikh.getHalqas() != null ? sheikh.getHalqas() : List.of();
         return SheikhResponse.builder()
                 .id(sheikh.getId())
                 .userId(sheikh.getUser().getId())
@@ -101,8 +127,15 @@ public class SheikhServiceImpl implements SheikhService {
                 .username(sheikh.getUser().getUsername())
                 .phone(sheikh.getUser().getPhone())
                 .email(sheikh.getUser().getEmail())
-                .halqaCount(sheikh.getHalqas() != null ? sheikh.getHalqas().size() : 0)
+                .halqaCount(halqas.size())
                 .createdAt(sheikh.getCreatedAt())
+                .ijazah(sheikh.getIjazah())
+                .onLeave(sheikh.isOnLeave())
+                .halqaNames(halqas.stream().map(Halqa::getName).collect(Collectors.toList()))
+                .studentCount(halqas.stream()
+                        .mapToInt(h -> h.getStudents() != null ? h.getStudents().size() : 0)
+                        .sum())
+                .averageGrade(averageGrades.get(sheikh.getId()))
                 .build();
     }
 }

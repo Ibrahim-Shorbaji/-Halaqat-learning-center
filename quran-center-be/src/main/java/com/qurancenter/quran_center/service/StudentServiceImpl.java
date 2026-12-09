@@ -48,6 +48,21 @@ public class StudentServiceImpl implements StudentService {
     }
 
     @Override
+    public List<StudentResponse> getStudentsForUser(String username) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + username));
+
+        List<Student> students = user.getRole() == Role.SHEIKH
+                ? studentRepository.findByHalqaSheikhUserUsername(username)
+                : studentRepository.findAll();
+
+        StudentStats stats = loadStats();
+        return students.stream()
+                .map(student -> mapToResponse(student, stats))
+                .collect(Collectors.toList());
+    }
+
+    @Override
     public StudentResponse getStudentById(Long id) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + id));

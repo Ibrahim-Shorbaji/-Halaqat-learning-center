@@ -20,12 +20,15 @@ public class SheikhController {
 
     private final SheikhService sheikhService;
 
+    // Sheikhs need the list to credit a tasmee to a colleague.
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'SHEIKH')")
     public ResponseEntity<List<SheikhResponse>> getAllSheikhs() {
         return ResponseEntity.ok(sheikhService.getAllSheikhs());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@access.isSheikhSelf(#id, authentication)")
     public ResponseEntity<SheikhResponse> getSheikhById(@PathVariable Long id) {
         return ResponseEntity.ok(sheikhService.getSheikhById(id));
     }

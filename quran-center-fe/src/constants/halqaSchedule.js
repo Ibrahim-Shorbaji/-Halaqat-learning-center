@@ -61,3 +61,31 @@ export const todayDay = () => JS_DAY_TO_ENUM[new Date().getDay()]
 /** The slot a halqa meets in today, or undefined if it doesn't meet today. */
 export const slotToday = (slots) =>
     (slots || []).find(slot => slot.day === todayDay())
+
+const minutesOf = (time) => {
+    const [h, m] = (time || '0:0').split(':').map(Number)
+    return h * 60 + m
+}
+
+/**
+ * The circle's next meeting from `now`: { slot, daysAway, inProgress }.
+ * A meeting already running today counts (inProgress); one that has ended
+ * today rolls on to the next slot, which can be the same day next week.
+ */
+export const nextMeeting = (slots, now = new Date()) => {
+    if (!slots?.length) return null
+    const nowMinutes = now.getHours() * 60 + now.getMinutes()
+
+    for (let daysAway = 0; daysAway <= 7; daysAway += 1) {
+        const day = JS_DAY_TO_ENUM[(now.getDay() + daysAway) % 7]
+        const slot = slots.find((s) => s.day === day)
+        if (!slot) continue
+        if (daysAway === 0 && nowMinutes >= minutesOf(slot.endTime)) continue
+        return {
+            slot,
+            daysAway,
+            inProgress: daysAway === 0 && nowMinutes >= minutesOf(slot.startTime),
+        }
+    }
+    return null
+}

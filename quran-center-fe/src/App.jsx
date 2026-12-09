@@ -13,7 +13,9 @@ import HalqaDetailPage from './pages/halqas/HalqaDetailPage'
 import StudentProfilePage from './pages/students/StudentProfilePage'
 import AttendancePage from './pages/attendance/AttendancePage'
 import StudentPortalPage from './pages/portal/StudentPortalPage'
-import Placeholder from './pages/Placeholder'
+import MyProgressPage from './pages/portal/MyProgressPage'
+import MyHomeworkPage from './pages/portal/MyHomeworkPage'
+import MyAttendancePage from './pages/portal/MyAttendancePage'
 
 const Home = () => {
   const { user } = useAuth()
@@ -93,19 +95,19 @@ function App() {
 
         <Route path="/my-progress" element={
           <RoleProtectedRoute roles={['STUDENT']}>
-            <Placeholder screen="My progress" />
+            <MyProgressPage />
           </RoleProtectedRoute>
         } />
 
         <Route path="/my-homework" element={
           <RoleProtectedRoute roles={['STUDENT']}>
-            <Placeholder screen="My homework" />
+            <MyHomeworkPage />
           </RoleProtectedRoute>
         } />
 
         <Route path="/my-attendance" element={
           <RoleProtectedRoute roles={['STUDENT']}>
-            <Placeholder screen="My attendance" />
+            <MyAttendancePage />
           </RoleProtectedRoute>
         } />
 

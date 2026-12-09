@@ -8,6 +8,8 @@ import java.util.List;
 
 public interface StudentService {
     List<StudentResponse> getAllStudents();
+    // Admin: every student. Sheikh: only students in their own circles.
+    List<StudentResponse> getStudentsForUser(String username);
     StudentResponse getStudentById(Long id);
     StudentResponse createStudent(CreateStudentRequest request);
     StudentResponse updateStudent(Long id, UpdateStudentRequest request);
