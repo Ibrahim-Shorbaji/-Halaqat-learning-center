@@ -1,243 +1,237 @@
-import { useState, useEffect } from 'react'
-import { Card, Select, DatePicker, Button, Table, Tag, Space, message, Radio } from 'antd'
-import { CheckOutlined } from '@ant-design/icons'
+import { useState, useEffect, useMemo } from 'react'
 import { getAllHalqas } from '../../api/halqaApi'
 import { getStudentsByHalqa } from '../../api/studentApi'
-import { getAllSheikhs } from '../../api/sheikhApi'
-import { recordAttendance } from '../../api/attendanceApi'
-import dayjs from 'dayjs'
+import { recordAttendance, getHalqaRoll } from '../../api/attendanceApi'
+import { useToast } from '../../store/toastContext'
+import { usePageMeta } from '../../store/pageMetaContext'
+import { slotToday, formatTime } from '../../constants/halqaSchedule'
+import {
+    Avatar, Button, EmptyState, Pill, ProgressBar, Segmented, Select,
+} from '../../components/ui'
+import './attendancePage.css'
+
+// The design offers three; EXCUSED still exists on the API for back-office fixes.
+const STATUSES = [
+    { value: 'PRESENT', label: 'Present' },
+    { value: 'LATE', label: 'Late', tone: 'gold' },
+    { value: 'ABSENT', label: 'Absent', tone: 'danger' },
+]
+
+const today = () => new Date().toISOString().slice(0, 10)
 
 const AttendancePage = () => {
     const [halqas, setHalqas] = useState([])
-    const [sheikhs, setSheikhs] = useState([])
+    const [halqaId, setHalqaId] = useState('')
+    const [sessionDate, setSessionDate] = useState(today())
     const [students, setStudents] = useState([])
-    const [selectedHalqa, setSelectedHalqa] = useState(null)
-    const [selectedSheikh, setSelectedSheikh] = useState(null)
-    const [sessionDate, setSessionDate] = useState(dayjs())
-    const [attendanceMap, setAttendanceMap] = useState({})
+    const [marks, setMarks] = useState({})
     const [loading, setLoading] = useState(false)
-    const [submitting, setSubmitting] = useState(false)
+    const [saving, setSaving] = useState(false)
+    const [savedKey, setSavedKey] = useState(null)
+
+    const toast = useToast()
+
+    const halqa = halqas.find((h) => String(h.id) === String(halqaId))
+    usePageMeta({ crumb: `Attendance · ${sessionDate}`, title: halqa?.name })
 
     useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const [halqasRes, sheikhsRes] = await Promise.all([
-                    getAllHalqas(),
-                    getAllSheikhs()
-                ])
-                setHalqas(halqasRes.data)
-                setSheikhs(sheikhsRes.data)
-            } catch {
-                message.error('Failed to load data')
-            }
-        }
-        fetchData()
+        getAllHalqas()
+            .then((res) => {
+                setHalqas(res.data)
+                if (res.data.length) setHalqaId(String(res.data[0].id))
+            })
+            .catch(() => toast('Could not load halqas'))
     }, [])
 
-    const handleHalqaChange = async (halqaId) => {
-        setSelectedHalqa(halqaId)
-        setAttendanceMap({})
-        setLoading(true)
-        try {
-            const res = await getStudentsByHalqa(halqaId)
-            setStudents(res.data)
-            // Default all students to PRESENT
-            const defaultMap = {}
-            res.data.forEach(s => { defaultMap[s.id] = 'PRESENT' })
-            setAttendanceMap(defaultMap)
-        } catch {
-            message.error('Failed to load students')
-        } finally {
-            setLoading(false)
-        }
-    }
+    // Roster plus whatever was already recorded for this circle on this date, so
+    // reopening a saved roll shows it rather than a blank sheet.
+    useEffect(() => {
+        if (!halqaId) return
 
-    const handleStatusChange = (studentId, status) => {
-        setAttendanceMap(prev => ({ ...prev, [studentId]: status }))
-    }
-
-    const handleSubmit = async () => {
-        if (!selectedHalqa) {
-            message.warning('Please select a halqa first')
-            return
-        }
-        if (!selectedSheikh) {
-            message.warning('Please select a sheikh first')
-            return
-        }
-        if (students.length === 0) {
-            message.warning('No students in this halqa')
-            return
-        }
-
-        setSubmitting(true)
-        try {
-            const payload = {
-                sheikhId: selectedSheikh,
-                sessionDate: sessionDate.format('YYYY-MM-DD'),
-                attendances: students.map(s => ({
-                    studentId: s.id,
-                    status: attendanceMap[s.id] || 'PRESENT',
-                    notes: null
-                }))
+        const load = async () => {
+            setLoading(true)
+            setMarks({})
+            try {
+                const roster = await getStudentsByHalqa(halqaId)
+                setStudents(roster.data)
+            } catch {
+                toast('Could not load the roster')
+                setLoading(false)
+                return
             }
-            await recordAttendance(payload)
-            message.success('Attendance recorded successfully!')
+
+            try {
+                const { data: roll } = await getHalqaRoll(halqaId, sessionDate)
+                setMarks(Object.fromEntries(
+                    (roll.entries || []).map((entry) => [entry.studentId, entry.status]),
+                ))
+                setSavedKey(roll.saved ? `${halqaId}:${sessionDate}` : null)
+            } catch {
+                // An unreadable roll shouldn't stop the roster being marked.
+                setSavedKey(null)
+            } finally {
+                setLoading(false)
+            }
+        }
+        load()
+    }, [halqaId, sessionDate])
+
+    const counts = useMemo(() => {
+        const tally = { PRESENT: 0, LATE: 0, ABSENT: 0, NONE: 0 }
+        students.forEach((s) => { tally[marks[s.id] || 'NONE'] += 1 })
+        return tally
+    }, [students, marks])
+
+    const total = students.length || 1
+    const marked = counts.PRESENT + counts.LATE + counts.ABSENT
+    const pct = (n) => (n / total) * 100
+    const isSaved = savedKey === `${halqaId}:${sessionDate}`
+
+    const handleSave = async () => {
+        if (!marked) return toast('Mark at least one student first')
+        if (!halqa?.sheikhId) return toast('This circle has no sheikh assigned')
+
+        setSaving(true)
+        try {
+            await recordAttendance({
+                sheikhId: halqa.sheikhId,
+                sessionDate,
+                attendances: students
+                    .filter((s) => marks[s.id])
+                    .map((s) => ({ studentId: s.id, status: marks[s.id], notes: null })),
+            })
+            setSavedKey(`${halqaId}:${sessionDate}`)
+            toast(`${halqa.name} roll ${isSaved ? 'updated' : 'saved'} · ${marked} of ${students.length} marked`)
         } catch (error) {
-            message.error(error.response?.data?.message || 'Something went wrong')
+            toast(error.response?.data?.message || 'Could not save the roll')
         } finally {
-            setSubmitting(false)
+            setSaving(false)
         }
     }
 
-    const statusOptions = [
-        { label: '✅ Present', value: 'PRESENT' },
-        { label: '❌ Absent', value: 'ABSENT' },
-        { label: '🕐 Late', value: 'LATE' },
-        { label: '📋 Excused', value: 'EXCUSED' },
-    ]
-
-    const statusColors = {
-        PRESENT: 'green',
-        ABSENT: 'red',
-        LATE: 'orange',
-        EXCUSED: 'blue'
-    }
-
-    const columns = [
-        {
-            title: '#',
-            dataIndex: 'id',
-            key: 'id',
-            width: 60,
-        },
-        {
-            title: 'Student Name',
-            dataIndex: 'fullName',
-            key: 'fullName',
-            render: (name) => <strong>{name}</strong>
-        },
-        {
-            title: 'Status',
-            key: 'status',
-            render: (_, record) => (
-                <Radio.Group
-                    value={attendanceMap[record.id] || 'PRESENT'}
-                    onChange={(e) => handleStatusChange(record.id, e.target.value)}
-                    optionType="button"
-                    buttonStyle="solid"
-                    size="small"
-                >
-                    {statusOptions.map(opt => (
-                        <Radio.Button
-                            key={opt.value}
-                            value={opt.value}
-                            style={{
-                                backgroundColor: attendanceMap[record.id] === opt.value
-                                    ? undefined : 'white'
-                            }}
-                        >
-                            {opt.label}
-                        </Radio.Button>
-                    ))}
-                </Radio.Group>
-            )
-        },
-    ]
-
-    // Summary counts
-    const summary = {
-        PRESENT: Object.values(attendanceMap).filter(s => s === 'PRESENT').length,
-        ABSENT: Object.values(attendanceMap).filter(s => s === 'ABSENT').length,
-        LATE: Object.values(attendanceMap).filter(s => s === 'LATE').length,
-        EXCUSED: Object.values(attendanceMap).filter(s => s === 'EXCUSED').length,
-    }
+    const meetsToday = slotToday(halqa?.schedule)
 
     return (
-        <div>
-            {/* Page header */}
-            <div style={{ marginBottom: '24px' }}>
-                <h2 style={{ margin: 0 }}>Attendance</h2>
-                <p style={{ margin: 0, color: '#888' }}>Record attendance for a halqa session</p>
+        <div className="hh-enter">
+            <div className="hh-att-bar">
+                <div className="hh-toolbar-group">
+                    <Select
+                        value={halqaId}
+                        onChange={(e) => setHalqaId(e.target.value)}
+                        options={halqas.map((h) => ({ value: String(h.id), label: h.name }))}
+                        style={{ width: 220 }}
+                    />
+                    <input
+                        type="date"
+                        className="hh-att-date"
+                        value={sessionDate}
+                        onChange={(e) => setSessionDate(e.target.value)}
+                    />
+                    {meetsToday && sessionDate === today() && (
+                        <Pill tone="gold">Today {formatTime(meetsToday.startTime)}</Pill>
+                    )}
+                </div>
+
+                <div className="hh-toolbar-group">
+                    <Button
+                        variant="secondary"
+                        onClick={() => setMarks(
+                            Object.fromEntries(students.map((s) => [s.id, 'PRESENT'])),
+                        )}
+                        disabled={!students.length}
+                    >
+                        Mark all present
+                    </Button>
+                    <Button
+                        variant={isSaved ? 'soft' : 'primary'}
+                        onClick={handleSave}
+                        disabled={!marked || saving}
+                    >
+                        {saving ? 'Saving…' : isSaved ? 'Roll saved' : 'Save roll'}
+                    </Button>
+                </div>
             </div>
 
-            {/* Controls */}
-            <Card style={{ marginBottom: '24px' }}>
-                <Space wrap size="large">
-                    <div>
-                        <div style={{ marginBottom: '4px', fontWeight: 'bold' }}>Halqa</div>
-                        <Select
-                            placeholder="Select halqa"
-                            style={{ width: 200 }}
-                            onChange={handleHalqaChange}
-                            options={halqas.map(h => ({
-                                value: h.id,
-                                label: h.name
-                            }))}
-                        />
-                    </div>
-
-                    <div>
-                        <div style={{ marginBottom: '4px', fontWeight: 'bold' }}>Sheikh</div>
-                        <Select
-                            placeholder="Select sheikh"
-                            style={{ width: 200 }}
-                            onChange={setSelectedSheikh}
-                            options={sheikhs.map(s => ({
-                                value: s.id,
-                                label: s.fullName
-                            }))}
-                        />
-                    </div>
-
-                    <div>
-                        <div style={{ marginBottom: '4px', fontWeight: 'bold' }}>Session Date</div>
-                        <DatePicker
-                            value={sessionDate}
-                            onChange={setSessionDate}
-                            style={{ width: 200 }}
-                        />
-                    </div>
-                </Space>
-            </Card>
-
-            {/* Summary tags */}
-            {students.length > 0 && (
-                <Space style={{ marginBottom: '16px' }}>
-                    <Tag color="green">✅ Present: {summary.PRESENT}</Tag>
-                    <Tag color="red">❌ Absent: {summary.ABSENT}</Tag>
-                    <Tag color="orange">🕐 Late: {summary.LATE}</Tag>
-                    <Tag color="blue">📋 Excused: {summary.EXCUSED}</Tag>
-                </Space>
-            )}
-
-            {/* Students table */}
-            {selectedHalqa && (
-                <Card>
-                    <Table
-                        columns={columns}
-                        dataSource={students}
-                        rowKey="id"
-                        loading={loading}
-                        pagination={false}
-                        locale={{ emptyText: 'No students in this halqa' }}
+            <div className="hh-att-summary">
+                <div style={{ flex: 1 }}>
+                    <ProgressBar
+                        height={8}
+                        track="var(--hh-border)"
+                        segments={[
+                            { percent: pct(counts.PRESENT), color: 'var(--hh-green-700)' },
+                            { percent: pct(counts.LATE), color: 'var(--hh-gold)' },
+                            { percent: pct(counts.ABSENT), color: 'var(--hh-danger)' },
+                        ]}
                     />
+                </div>
+                <div className="hh-att-counts">
+                    <span style={{ color: 'var(--hh-green-700)' }}>{counts.PRESENT} present</span>
+                    <span style={{ color: 'var(--hh-gold)' }}>{counts.LATE} late</span>
+                    <span style={{ color: 'var(--hh-danger)' }}>{counts.ABSENT} absent</span>
+                    <span style={{ color: 'var(--hh-text-4)' }}>{counts.NONE} unmarked</span>
+                </div>
+            </div>
 
-                    {students.length > 0 && (
-                        <div style={{ textAlign: 'right', marginTop: '16px' }}>
-                            <Button
-                                type="primary"
-                                size="large"
-                                icon={<CheckOutlined />}
-                                loading={submitting}
-                                onClick={handleSubmit}
-                            >
-                                Save Attendance
-                            </Button>
+            <div className="hh-att-list">
+                {loading && <EmptyState>Loading roster…</EmptyState>}
+
+                {!loading && students.length === 0 && (
+                    <EmptyState>No students in this circle yet.</EmptyState>
+                )}
+
+                {!loading && students.map((student) => (
+                    <div key={student.id} className="hh-att-row">
+                        <Avatar name={student.fullName} size={34} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                            <div className="hh-person-name">{student.fullName}</div>
+                            <div className="hh-person-meta">
+                                Juz {student.juzMemorized?.length || 0}
+                                {student.averageGrade != null
+                                    ? ` · avg ${student.averageGrade.toFixed(1)}`
+                                    : ''}
+                            </div>
                         </div>
-                    )}
-                </Card>
-            )}
+                        <div className="hh-att-rate">
+                            {student.attendanceRate != null
+                                ? `${Math.round(student.attendanceRate)}% term`
+                                : '—'}
+                        </div>
+                        <div className="hh-att-seg">
+                            <Segmented
+                                options={STATUSES}
+                                value={marks[student.id]}
+                                onChange={(status) => setMarks(
+                                    (prev) => ({ ...prev, [student.id]: status }),
+                                )}
+                            />
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            <div className="hh-att-foot">
+                <span className="hh-count">
+                    {marked === 0
+                        ? 'Nothing marked yet — tap a status for each student.'
+                        : `${marked} of ${students.length} marked.`}
+                </span>
+                <div style={{ display: 'flex', gap: 9 }}>
+                    <Button
+                        variant="danger"
+                        onClick={() => setMarks({})}
+                        disabled={!marked}
+                    >
+                        Clear roll
+                    </Button>
+                    <Button
+                        variant={isSaved ? 'soft' : 'primary'}
+                        onClick={handleSave}
+                        disabled={!marked || saving}
+                    >
+                        {saving ? 'Saving…' : isSaved ? 'Roll saved' : 'Save roll'}
+                    </Button>
+                </div>
+            </div>
         </div>
     )
 }

@@ -1,0 +1,45 @@
+/* Halqa cards (F8). */
+
+.hh-halqa-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+}
+
+.hh-halqa-card {
+    background: var(--hh-surface);
+    border: 1px solid var(--hh-border);
+    border-radius: var(--hh-radius-lg);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.hh-halqa-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.hh-halqa-name { font: 600 17px var(--hh-font-serif); color: var(--hh-text) }
+
+.hh-halqa-sheikh {
+    font: 400 11.5px var(--hh-font-sans);
+    color: var(--hh-text-4);
+    margin-top: 2px;
+}
+
+.hh-halqa-schedule { font: 400 12px var(--hh-font-sans); color: var(--hh-text-2) }
+
+.hh-halqa-meter {
+    display: flex;
+    justify-content: space-between;
+    font: 400 11px var(--hh-font-sans);
+    color: var(--hh-text-4);
+    margin-bottom: 5px;
+}
+
+.hh-halqa-actions { display: flex; gap: 6px; margin-top: 2px }
+.hh-halqa-actions .hh-btn:first-child { flex: 1 }

@@ -1,0 +1,94 @@
+/* Split sign-in screen (F3). */
+
+.hh-login {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1.05fr .95fr;
+    background: var(--hh-bg);
+}
+
+.hh-login-panel {
+    background: var(--hh-green-900);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 44px 48px;
+}
+
+.hh-login-panel > *:not(.hh-pattern) { position: relative }
+
+.hh-login-brand { display: flex; align-items: center; gap: 12px }
+
+.hh-login-mark {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 9px;
+    background: #FBF8F1;
+    display: grid;
+    place-items: center;
+    padding: 4px;
+}
+
+.hh-login-mark img { max-width: 100%; max-height: 100%; display: block }
+
+.hh-login-name { font: 600 17px var(--hh-font-sans); color: var(--hh-bg) }
+
+.hh-login-sub {
+    font: 400 10.5px var(--hh-font-sans);
+    color: var(--hh-green-muted);
+    letter-spacing: .09em;
+    text-transform: uppercase;
+}
+
+.hh-login-quote { max-width: 420px }
+
+.hh-login-arabic { font-size: 30px; line-height: 1.9; color: var(--hh-gold-050) }
+
+.hh-login-translation {
+    font: 400 13px/1.6 var(--hh-font-sans);
+    color: var(--hh-green-soft);
+    margin-top: 14px;
+}
+
+.hh-login-tagline { font: 400 11.5px var(--hh-font-sans); color: var(--hh-green-dim) }
+
+.hh-login-form-side {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    background: var(--hh-bg);
+}
+
+.hh-login-form { width: 100%; max-width: 372px }
+
+.hh-login-heading { font: 600 27px/1.2 var(--hh-font-serif); color: var(--hh-text) }
+
+.hh-login-lede {
+    font: 400 12.5px var(--hh-font-sans);
+    color: var(--hh-text-3);
+    margin-top: 6px;
+}
+
+.hh-login-fields {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.hh-login-note {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--hh-border);
+    font: 400 11.5px var(--hh-font-sans);
+    color: var(--hh-text-4);
+}
+
+@media (max-width: 860px) {
+    .hh-login { grid-template-columns: 1fr }
+    .hh-login-panel { padding: 32px 28px; gap: 28px }
+}

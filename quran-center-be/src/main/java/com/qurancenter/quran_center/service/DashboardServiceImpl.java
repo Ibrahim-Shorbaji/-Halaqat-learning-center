@@ -6,6 +6,7 @@ import com.qurancenter.quran_center.entity.Sheikh;
 import com.qurancenter.quran_center.entity.Student;
 import com.qurancenter.quran_center.enums.AttendanceStatus;
 import com.qurancenter.quran_center.enums.HomeworkStatus;
+import com.qurancenter.quran_center.enums.WeekDay;
 import com.qurancenter.quran_center.exception.ResourceNotFoundException;
 import com.qurancenter.quran_center.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -47,14 +48,18 @@ public class DashboardServiceImpl implements DashboardService {
             attendanceRate = Math.round((presentCount * 100.0 / monthAttendance.size()) * 10.0) / 10.0;
         }
 
-        // Today's schedule
+        // Today's schedule — only halqas that actually meet today
+        WeekDay todayWeekDay = WeekDay.from(today.getDayOfWeek());
         List<AdminDashboardResponse.TodayScheduleItem> todaySchedule = halqaRepository.findAll()
                 .stream()
                 .filter(h -> h.isActive())
+                .filter(h -> h.getSchedule().stream().anyMatch(s -> s.getDay() == todayWeekDay))
                 .map(h -> AdminDashboardResponse.TodayScheduleItem.builder()
                         .halqaName(h.getName())
                         .sheikhName(h.getSheikh() != null ? h.getSheikh().getUser().getFullName() : "—")
-                        .schedule(h.getSchedule() != null ? h.getSchedule() : "—")
+                        .schedule(HalqaServiceImpl.formatSchedule(h.getSchedule()) != null
+                                ? HalqaServiceImpl.formatSchedule(h.getSchedule())
+                                : "—")
                         .studentCount(h.getStudents() != null ? h.getStudents().size() : 0)
                         .build())
                 .collect(Collectors.toList());

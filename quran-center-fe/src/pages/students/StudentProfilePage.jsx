@@ -1,161 +1,175 @@
-import { useState, useEffect } from 'react'
-import { Card, Tabs, Descriptions, Tag, Button, message, Spin } from 'antd'
-import { ArrowLeftOutlined, UserOutlined } from '@ant-design/icons'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { getStudentById } from '../../api/studentApi'
-import { getReportsByStudent, createReport, deleteReport } from '../../api/tasmeeApi'
-import { getCurrentUser } from '../../api/authApi'
+import { getReportsByStudent } from '../../api/tasmeeApi'
 import { useAuth } from '../../store/authStore.jsx'
-import TasmeeTab from './tabs/TasmeeTab'
+import { useToast } from '../../store/toastContext'
+import { usePageMeta } from '../../store/pageMetaContext'
+import { initials, shortDate } from '../../lib/format'
+import { Button, EmptyState, PageHero } from '../../components/ui'
+import RecordTasmeeModal from './RecordTasmeeModal'
+import ProgressTab from './tabs/ProgressTab'
 import HomeworkTab from './tabs/HomeworkTab'
 import AttendanceTab from './tabs/AttendanceTab'
 
+const TABS = ['Progress', 'Homework', 'Attendance', 'Guardian']
+
+const titleCase = (status) =>
+    status ? status[0] + status.slice(1).toLowerCase() : '—'
 
 const StudentProfilePage = () => {
     const { id } = useParams()
     const navigate = useNavigate()
     const { user } = useAuth()
+    const toast = useToast()
+
     const [student, setStudent] = useState(null)
     const [reports, setReports] = useState([])
-    const [currentUserInfo, setCurrentUserInfo] = useState(null)
-    const [loading, setLoading] = useState(false)
+    const [tab, setTab] = useState('Progress')
+    const [tasmeeOpen, setTasmeeOpen] = useState(false)
+    const [loading, setLoading] = useState(true)
+
+    const isAdmin = user?.role === 'ADMIN'
+    const isStaff = isAdmin || user?.role === 'SHEIKH'
+
+    usePageMeta({ crumb: 'Student record', title: student?.fullName })
+
+    const loadStudent = useCallback(async () => {
+        const res = await getStudentById(id)
+        setStudent(res.data)
+    }, [id])
+
+    const loadReports = useCallback(async () => {
+        const res = await getReportsByStudent(id)
+        setReports(res.data)
+    }, [id])
 
     useEffect(() => {
-        const fetchData = async () => {
+        const load = async () => {
             setLoading(true)
             try {
-                const [studentRes, reportsRes, userRes] = await Promise.all([
-                    getStudentById(id),
-                    getReportsByStudent(id),
-                    getCurrentUser()
-                ])
-                setStudent(studentRes.data)
-                setReports(reportsRes.data)
-                setCurrentUserInfo(userRes.data)
-            } catch (error) {
-                message.error('Failed to load student profile')
+                await Promise.all([loadStudent(), loadReports()])
+            } catch {
+                toast('Could not load this student')
             } finally {
                 setLoading(false)
             }
         }
-        fetchData()
-    }, [id])
+        load()
+    }, [loadStudent, loadReports])
 
-    const handleReportCreated = async () => {
-        const res = await getReportsByStudent(id)
-        setReports(res.data)
-    }
+    if (loading) return <EmptyState>Loading…</EmptyState>
+    if (!student) return <EmptyState>Student not found.</EmptyState>
 
-    const handleReportDeleted = async () => {
-        const res = await getReportsByStudent(id)
-        setReports(res.data)
-    }
-
-    const statusColors = {
-        ACTIVE: 'green',
-        INACTIVE: 'red',
-        SUSPENDED: 'orange'
-    }
-
-    const tabItems = [
-        {
-            key: 'info',
-            label: '📋 Info',
-            children: (
-                <Descriptions column={2} bordered>
-                    <Descriptions.Item label="Full Name">
-                        {student?.fullName}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Username">
-                        {student?.username}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Phone">
-                        {student?.phone || '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Age">
-                        {student?.age || '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Date of Birth">
-                        {student?.dateOfBirth || '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Address">
-                        {student?.address || '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Guardian Name">
-                        {student?.guardianName || '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Guardian Phone">
-                        {student?.guardianPhone || '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Halqa">
-                        {student?.halqaName
-                            ? <Tag color="blue">{student.halqaName}</Tag>
-                            : '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Status">
-                        <Tag color={statusColors[student?.enrollmentStatus]}>
-                            {student?.enrollmentStatus}
-                        </Tag>
-                    </Descriptions.Item>
-                </Descriptions>
-            )
-        },
-        {
-            key: 'tasmee',
-            label: '🎤 Tasmee',
-            children: (
-                <TasmeeTab
-                    studentId={id}
-                    reports={reports}
-                    currentUserInfo={currentUserInfo}
-                    onReportCreated={handleReportCreated}
-                    onReportDeleted={handleReportDeleted}
-                />
-            )
-        },
-        {
-            key: 'homework',
-            label: '📝 Homework',
-            children: <HomeworkTab studentId={id} />
-        },
-        {
-            key: 'attendance',
-            label: '📅 Attendance',
-            children: <AttendanceTab studentId={id} />
-        },
-    ]
-
-    if (loading) return (
-        <div style={{ textAlign: 'center', padding: '50px' }}>
-            <Spin size="large" />
-        </div>
-    )
+    const meta = [
+        student.age ? `${student.age} years` : null,
+        student.halqaName,
+        student.sheikhName,
+        student.createdAt ? `enrolled ${shortDate(student.createdAt)}` : null,
+    ].filter(Boolean).join(' · ')
 
     return (
-        <div>
-            {/* Back button + title */}
-            <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginBottom: '24px'
-            }}>
-                <Button
-                    icon={<ArrowLeftOutlined />}
-                    onClick={() => navigate(-1)}
-                >
-                    Back
-                </Button>
-                <div>
-                    <h2 style={{ margin: 0 }}>{student?.fullName}</h2>
-                    <p style={{ margin: 0, color: '#888' }}>Student Profile</p>
-                </div>
+        <div className="hh-enter">
+            <PageHero
+                back={{ label: 'Students', onClick: () => navigate('/students') }}
+                avatar={<div className="hh-hero-avatar">{initials(student.fullName)}</div>}
+                title={student.fullName}
+                meta={meta}
+                actions={isStaff && (
+                    <Button variant="gold" onClick={() => setTasmeeOpen(true)}>
+                        Record tasmee
+                    </Button>
+                )}
+                stats={[
+                    { label: 'Memorized', value: `${student.juzMemorized?.length || 0} juz` },
+                    {
+                        label: 'Attendance',
+                        value: student.attendanceRate != null
+                            ? `${Math.round(student.attendanceRate)}%`
+                            : '—',
+                    },
+                    {
+                        label: 'Avg grade',
+                        value: student.averageGrade != null
+                            ? student.averageGrade.toFixed(1)
+                            : '—',
+                    },
+                    { label: 'Status', value: titleCase(student.enrollmentStatus) },
+                ]}
+            />
+
+            <div className="hh-tabs">
+                {TABS.map((label) => (
+                    <button
+                        key={label}
+                        type="button"
+                        className={`hh-tab${tab === label ? ' is-active' : ''}`}
+                        onClick={() => setTab(label)}
+                    >
+                        {label}
+                    </button>
+                ))}
             </div>
 
-            {/* Tabs */}
-            <Card>
-                <Tabs defaultActiveKey="info" items={tabItems} />
-            </Card>
+            <div className="hh-tab-body">
+                {tab === 'Progress' && (
+                    <ProgressTab
+                        studentId={id}
+                        student={student}
+                        reports={reports}
+                        canEdit={isAdmin}
+                        canDelete={isStaff}
+                        onSaved={loadStudent}
+                        onReportsChanged={loadReports}
+                    />
+                )}
+
+                {tab === 'Homework' && (
+                    <HomeworkTab studentId={id} student={student} canManage={isStaff} />
+                )}
+
+                {tab === 'Attendance' && <AttendanceTab studentId={id} />}
+
+                {tab === 'Guardian' && (
+                    <div className="hh-card hh-card--padded hh-detail-grid">
+                        <div>
+                            <div className="hh-label">Guardian</div>
+                            <div className="hh-detail-value">{student.guardianName || '—'}</div>
+                        </div>
+                        <div>
+                            <div className="hh-label">Guardian phone</div>
+                            <div className="hh-detail-value hh-detail-value--mono">
+                                {student.guardianPhone || '—'}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="hh-label">Student phone</div>
+                            <div className="hh-detail-value hh-detail-value--mono">
+                                {student.phone || '—'}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="hh-label">Username</div>
+                            <div className="hh-detail-value">{student.username || '—'}</div>
+                        </div>
+                        <div>
+                            <div className="hh-label">Address</div>
+                            <div className="hh-detail-value">{student.address || '—'}</div>
+                        </div>
+                        <div>
+                            <div className="hh-label">Date of birth</div>
+                            <div className="hh-detail-value">{student.dateOfBirth || '—'}</div>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            <RecordTasmeeModal
+                open={tasmeeOpen}
+                onClose={() => setTasmeeOpen(false)}
+                onSaved={loadReports}
+                student={student}
+            />
         </div>
     )
 }

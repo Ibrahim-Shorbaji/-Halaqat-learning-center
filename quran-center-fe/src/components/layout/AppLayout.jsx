@@ -1,96 +1,106 @@
-import { useState } from 'react'
-import { Layout, Menu, Avatar, Dropdown, Typography } from 'antd'
-import { Outlet, useNavigate, useLocation } from 'react-router-dom'
-import {
-    DashboardOutlined,
-    TeamOutlined,
-    UserOutlined,
-    LogoutOutlined,
-    MenuFoldOutlined,
-    MenuUnfoldOutlined,
-    BookOutlined,
-    CalendarOutlined
-} from '@ant-design/icons'
+import { useEffect, useState } from 'react'
+import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../store/authStore.jsx'
+import { PageMetaProvider } from '../../store/pageMetaStore.jsx'
+import { usePageMetaValue } from '../../store/pageMetaContext'
+import { fullDateLine, humanizeUsername, initials } from '../../lib/format'
+import { APP_NAME, CENTER_NAME } from '../../lib/brand'
+import { getAllStudents } from '../../api/studentApi'
+import { getAllSheikhs } from '../../api/sheikhApi'
+import { getAllHalqas } from '../../api/halqaApi'
 import logo from '../../assets/logo.png'
+import './appLayout.css'
 
-const { Header, Sider, Content } = Layout
-const { Text } = Typography
+const NAV = {
+    ADMIN: [
+        { to: '/dashboard', label: 'Dashboard' },
+        { to: '/students', label: 'Students', count: 'students' },
+        { to: '/sheikhs', label: 'Sheikhs', count: 'sheikhs' },
+        { to: '/halqas', label: 'Halqas', count: 'halqas' },
+        { to: '/attendance', label: 'Attendance' },
+    ],
+    SHEIKH: [
+        { to: '/dashboard', label: 'Dashboard' },
+        { to: '/students', label: 'My students', count: 'students' },
+        { to: '/halqas', label: 'My halqas', count: 'halqas' },
+        { to: '/attendance', label: 'Attendance' },
+    ],
+    STUDENT: [
+        { to: '/portal', label: 'Home' },
+        { to: '/my-progress', label: 'My progress' },
+        { to: '/my-homework', label: 'Homework' },
+        { to: '/my-attendance', label: 'Attendance' },
+    ],
+}
 
-const AppLayout = () => {
-    const [collapsed, setCollapsed] = useState(false)
+const ROLE_LABEL = { ADMIN: 'Administrator', SHEIKH: 'Sheikh', STUDENT: 'Student' }
+
+// A detail route keeps its parent's nav row lit — /students/12 is still "Students".
+const isNavActive = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`)
+
+const routeMeta = (pathname, role, name) => {
+    const scope = role === 'SHEIKH' ? 'My circles' : 'Center'
+    const mine = role === 'SHEIKH'
+
+    if (pathname.startsWith('/students/')) return { crumb: 'Student record', title: 'Student' }
+    if (pathname.startsWith('/halqas/')) return { crumb: scope, title: 'Circle' }
+
+    switch (pathname) {
+        case '/dashboard': return { crumb: fullDateLine(), title: `As-salamu alaykum, ${name}` }
+        case '/portal': return { crumb: fullDateLine(), title: `As-salamu alaykum, ${name}` }
+        case '/students': return { crumb: `${scope} · students`, title: mine ? 'My students' : 'Students' }
+        case '/sheikhs': return { crumb: 'Teaching staff', title: 'Sheikhs' }
+        case '/halqas': return { crumb: scope, title: mine ? 'My halqas' : 'Halqas' }
+        case '/attendance': return { crumb: `Attendance · ${fullDateLine()}`, title: 'Attendance' }
+        case '/my-progress': return { crumb: 'My Qur’an journey', title: 'My progress' }
+        case '/my-homework': return { crumb: 'Assigned by my sheikh', title: 'My homework' }
+        case '/my-attendance': return { crumb: 'My record', title: 'My attendance' }
+        default: return { crumb: scope, title: '' }
+    }
+}
+
+const Shell = () => {
     const { user, logout } = useAuth()
     const navigate = useNavigate()
-    const location = useLocation()
+    const { pathname } = useLocation()
+    const [searchParams] = useSearchParams()
+    const override = usePageMetaValue()
 
-    const getMenuItems = () => {
-        const adminItems = [
-            {
-                key: '/dashboard',
-                icon: <DashboardOutlined />,
-                label: 'Dashboard',
-            },
-            {
-                key: '/sheikhs',
-                icon: <UserOutlined />,
-                label: 'Sheikhs',
-            },
-            {
-                key: '/halqas',
-                icon: <BookOutlined />,
-                label: 'Halqas',
-            },
-            {
-                key: '/students',
-                icon: <TeamOutlined />,
-                label: 'Students',
-            },
-            {
-                key: '/attendance',
-                icon: <CalendarOutlined />,
-                label: 'Attendance',
-            },
-        ]
+    const [counts, setCounts] = useState({})
 
-        const sheikhItems = [
-            {
-                key: '/dashboard',
-                icon: <DashboardOutlined />,
-                label: 'Dashboard',
-            },
-            {
-                key: '/halqas',
-                icon: <BookOutlined />,
-                label: 'My Halqas',
-            },
-            {
-                key: '/attendance',
-                icon: <CalendarOutlined />,
-                label: 'Attendance',
-            },
-        ]
+    const role = user?.role
+    // Sessions saved before fullName was added to the login response fall back
+    // to a name derived from the username.
+    const displayName = user?.fullName || humanizeUsername(user?.username)
+    const items = NAV[role] || []
+    const { crumb, title } = override || routeMeta(pathname, role, displayName)
 
-        const studentItems = [
-            {
-                key: '/dashboard',
-                icon: <DashboardOutlined />,
-                label: 'Dashboard',
-            },
-            {
-                key: '/my-profile',
-                icon: <UserOutlined />,
-                label: 'My Profile',
-            },
-        ]
+    // Nav badges. Fetched once for the life of the layout; the endpoints scope
+    // themselves per role, so a sheikh's numbers narrow once B12 lands.
+    useEffect(() => {
+        if (!role || role === 'STUDENT') return
 
-        if (user?.role === 'ADMIN') return adminItems
-        if (user?.role === 'SHEIKH') return sheikhItems
-        if (user?.role === 'STUDENT') return studentItems
-        return []
-    }
+        const load = async () => {
+            const requests = [getAllStudents(), getAllHalqas()]
+            if (role === 'ADMIN') requests.push(getAllSheikhs())
 
-    const handleMenuClick = ({ key }) => {
-        navigate(key)
+            const [students, halqas, sheikhs] = await Promise.all(
+                requests.map((r) => r.catch(() => null)),
+            )
+            setCounts({
+                students: students?.data.length,
+                halqas: halqas?.data.length,
+                sheikhs: sheikhs?.data.length,
+            })
+        }
+        load()
+    }, [role])
+
+    const handleSearch = (e) => {
+        const q = e.target.value
+        navigate(q ? `/students?q=${encodeURIComponent(q)}` : '/students', {
+            replace: pathname === '/students',
+        })
     }
 
     const handleLogout = () => {
@@ -98,107 +108,78 @@ const AppLayout = () => {
         navigate('/login')
     }
 
-    const userMenuItems = [
-        {
-            key: 'logout',
-            icon: <LogoutOutlined />,
-            label: 'Logout',
-            onClick: handleLogout,
-        },
-    ]
-
     return (
-        <Layout style={{ minHeight: '100vh' }}>
+        <div className="hh-shell">
+            <aside className="hh-sidebar">
+                <div className="hh-pattern" style={{ opacity: .08 }} />
 
-            {/* ── Sidebar ── */}
-            <Sider
-                collapsible
-                collapsed={collapsed}
-                onCollapse={setCollapsed}
-                theme="light"
-                style={{
-                    boxShadow: '2px 0 8px rgba(0,0,0,0.08)',
-                }}
-            >
-                {/* Logo area */}
-                <div style={{
-                    padding: '16px',
-                    textAlign: 'center',
-                    borderBottom: '1px solid #f0f0f0',
-                    marginBottom: '8px'
-                }}>
-                    <img
-                        src={logo}
-                        alt="Quran Center"
-                        style={{ width: collapsed ? '40px' : '80px', transition: 'width 0.2s' }}
-                    />
-                    {!collapsed && (
-                        <Text strong style={{ display: 'block', marginTop: '8px', fontSize: '13px' }}>
-                            Quran Center
-                        </Text>
-                    )}
+                <div className="hh-brand">
+                    <div className="hh-brand-mark">
+                        <img src={logo} alt="" />
+                    </div>
+                    <div>
+                        <div className="hh-brand-name">{APP_NAME}</div>
+                        <div className="hh-brand-sub">{CENTER_NAME}</div>
+                    </div>
                 </div>
 
-                {/* Navigation menu */}
-                <Menu
-                    mode="inline"
-                    selectedKeys={[location.pathname]}
-                    items={getMenuItems()}
-                    onClick={handleMenuClick}
-                    style={{ border: 'none' }}
-                />
-            </Sider>
+                <nav className="hh-nav">
+                    {items.map((item) => (
+                        <button
+                            key={item.to}
+                            type="button"
+                            className={`hh-nav-row${isNavActive(pathname, item.to) ? ' is-active' : ''}`}
+                            onClick={() => navigate(item.to)}
+                        >
+                            <span>{item.label}</span>
+                            {counts[item.count] != null && (
+                                <span className="hh-nav-badge">{counts[item.count]}</span>
+                            )}
+                        </button>
+                    ))}
+                </nav>
 
-            {/* ── Main area ── */}
-            <Layout>
-
-                {/* Header */}
-                <Header style={{
-                    background: '#fff',
-                    padding: '0 24px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-                }}>
-                    {/* Collapse button */}
-                    <div
-                        onClick={() => setCollapsed(!collapsed)}
-                        style={{ fontSize: '18px', cursor: 'pointer', color: '#666' }}
-                    >
-                        {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-                    </div>
-
-                    {/* User avatar + dropdown */}
-                    <Dropdown menu={{ items: userMenuItems }} placement="bottomRight">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-                            <Avatar style={{ backgroundColor: '#1890ff' }} icon={<UserOutlined />} />
-                            <div style={{ lineHeight: '1.3' }}>
-                                <Text strong style={{ display: 'block', fontSize: '14px' }}>
-                                    {user?.username}
-                                </Text>
-                                <Text type="secondary" style={{ fontSize: '12px' }}>
-                                    {user?.role}
-                                </Text>
-                            </div>
+                <div className="hh-side-foot">
+                    <div className="hh-side-rule" />
+                    <div className="hh-side-user">
+                        <div className="hh-side-avatar">{initials(displayName)}</div>
+                        <div className="hh-side-identity">
+                            <div className="hh-side-name">{displayName}</div>
+                            <div className="hh-side-role">{ROLE_LABEL[role] || ''}</div>
                         </div>
-                    </Dropdown>
-                </Header>
+                        <button type="button" className="hh-side-exit" onClick={handleLogout}>Exit</button>
+                    </div>
+                </div>
+            </aside>
 
-                {/* Page content */}
-                <Content style={{
-                    margin: '24px',
-                    padding: '24px',
-                    background: '#fff',
-                    borderRadius: '8px',
-                    minHeight: '360px',
-                }}>
+            <div className="hh-main">
+                <header className="hh-topbar">
+                    <div className="hh-topbar-titles">
+                        <div className="hh-crumb">{crumb}</div>
+                        <div className="hh-page-title">{title}</div>
+                    </div>
+                    {role !== 'STUDENT' && (
+                        <input
+                            className="hh-topbar-search"
+                            defaultValue={searchParams.get('q') || ''}
+                            onChange={handleSearch}
+                            placeholder="Search students…"
+                        />
+                    )}
+                </header>
+
+                <main className="hh-content">
                     <Outlet />
-                </Content>
-
-            </Layout>
-        </Layout>
+                </main>
+            </div>
+        </div>
     )
 }
+
+const AppLayout = () => (
+    <PageMetaProvider>
+        <Shell />
+    </PageMetaProvider>
+)
 
 export default AppLayout

@@ -1,11 +1,13 @@
 package com.qurancenter.quran_center.entity;
 
+import com.qurancenter.quran_center.enums.HalqaFocus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
@@ -20,7 +22,15 @@ public class Halqa {
     @Column(nullable = false)
     private String name;
 
-    private String schedule;
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "halqa_schedule",
+            joinColumns = @JoinColumn(name = "halqa_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"halqa_id", "day_of_week"})
+    )
+    @Builder.Default
+    private List<HalqaScheduleSlot> schedule = new ArrayList<>();
+
     private Integer maxStudents;
 
     @ManyToOne
@@ -37,4 +47,8 @@ public class Halqa {
 
     @UpdateTimestamp
     private LocalDateTime updatedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private HalqaFocus focus;
 }

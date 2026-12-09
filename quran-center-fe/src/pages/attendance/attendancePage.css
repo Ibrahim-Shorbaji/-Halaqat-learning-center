@@ -1,0 +1,74 @@
+/* Attendance roll editor (F5). The bars run full width, so they cancel the
+   layout's content padding — same bridge as PageHero. */
+
+.hh-att-bar {
+    margin: -24px calc(-1 * var(--hh-gutter)) 0;
+    padding: 16px var(--hh-gutter);
+    background: var(--hh-panel);
+    border-bottom: 1px solid var(--hh-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.hh-att-summary {
+    margin: 0 calc(-1 * var(--hh-gutter));
+    padding: 14px var(--hh-gutter);
+    background: var(--hh-bg);
+    border-bottom: 1px solid var(--hh-border);
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.hh-att-counts {
+    display: flex;
+    gap: 16px;
+    font: 500 11.5px var(--hh-font-sans);
+    white-space: nowrap;
+}
+
+.hh-att-list { padding: 6px 0 26px }
+
+.hh-att-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 0;
+    border-bottom: 1px solid #E9E0CC;
+}
+
+.hh-att-rate {
+    font: 400 11.5px var(--hh-font-mono);
+    color: var(--hh-text-4);
+    width: 74px;
+    flex: none;
+}
+
+.hh-att-seg { width: 240px; flex: none }
+
+.hh-att-foot {
+    position: sticky;
+    bottom: 0;
+    margin: auto calc(-1 * var(--hh-gutter)) -32px;
+    padding: 14px var(--hh-gutter);
+    background: var(--hh-panel);
+    border-top: 1px solid var(--hh-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.hh-att-date {
+    padding: 9px 12px;
+    border: 1px solid var(--hh-border-input);
+    border-radius: var(--hh-radius);
+    background: var(--hh-surface);
+    font: 400 12.5px var(--hh-font-sans);
+    color: var(--hh-text);
+}
+
+.hh-att-date:focus { outline: none; border-color: var(--hh-green-700) }

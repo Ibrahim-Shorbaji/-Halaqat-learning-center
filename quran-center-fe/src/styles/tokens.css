@@ -1,0 +1,114 @@
+/* HalqaHub design tokens — see HALQAHUB_REDESIGN_TASKS.md (F0). */
+
+:root {
+    /* ── green ─────────────────────────────────────── */
+    --hh-green-900: #143528;   /* sidebar, hero panels */
+    --hh-green-700: #1E4D3B;   /* primary action, memorized juz */
+    --hh-green-soft: #9DBBAC;  /* body text on dark */
+    --hh-green-muted: #8FA79A; /* labels on dark */
+    --hh-green-dim: #6E877B;   /* faintest text on dark */
+    --hh-green-nav: #B9C9C0;   /* inactive nav row */
+
+    /* ── gold ──────────────────────────────────────── */
+    --hh-gold: #B98B2E;
+    --hh-gold-deep: #A87C25;   /* gold button hover */
+    --hh-gold-100: #E9D8A6;    /* pattern strokes */
+    --hh-gold-050: #F3E7C9;    /* headings on dark */
+    --hh-gold-bg: #F6E9CC;     /* gold pill background */
+    --hh-gold-text: #8A6516;   /* gold pill text, mid grades */
+
+    /* ── cream ─────────────────────────────────────── */
+    --hh-bg: #F6F1E6;          /* app background */
+    --hh-bg-alt: #EFE9DC;      /* neutral pill background */
+    --hh-panel: #FFFDF8;       /* topbar, modal, footers */
+    --hh-surface: #ffffff;     /* cards, inputs */
+    --hh-hover: #FBF8F1;       /* row hover */
+    --hh-sand: #EDE4D2;        /* avatar + unfinished juz cell */
+    --hh-sand-text: #A89B84;
+    --hh-sand-border: #E3D9C5;
+
+    /* ── borders ───────────────────────────────────── */
+    --hh-border: #E6DCC8;      /* card outline */
+    --hh-border-soft: #EFE7D6; /* card header rule */
+    --hh-border-faint: #F2ECDE;/* row rule */
+    --hh-border-input: #DDD2BB;
+    --hh-border-strong: #D8CDB6;
+
+    /* ── text ──────────────────────────────────────── */
+    --hh-text: #2B2318;
+    --hh-text-2: #5A4E3C;
+    --hh-text-3: #7A6E5C;
+    --hh-text-4: #9C907C;      /* uppercase micro-labels */
+    --hh-text-5: #B5A992;      /* placeholder */
+    --hh-ink: #17120C;         /* text on gold, toast background */
+
+    /* ── danger ────────────────────────────────────── */
+    --hh-danger: #A2563C;
+    --hh-danger-bg: #F5E3DC;
+    --hh-danger-banner: #F7E7E0;
+    --hh-danger-border: #E4C4B6;
+    --hh-danger-text: #8C4630;
+
+    /* ── success ───────────────────────────────────── */
+    --hh-success-bg: #E7EFE9;
+    --hh-success-bg-2: #EAF0EA;
+    --hh-success-hover: #DCE7DE;
+    --hh-success-border: #BFD3C4;
+
+    /* ── type ──────────────────────────────────────── */
+    --hh-font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    --hh-font-serif: 'Cormorant Garamond', Georgia, serif;
+    --hh-font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --hh-font-arabic: 'Amiri', serif;
+
+    /* ── shape ─────────────────────────────────────── */
+    --hh-radius-sm: 7px;
+    --hh-radius: 8px;
+    --hh-radius-lg: 10px;
+    --hh-radius-xl: 12px;
+    --hh-radius-pill: 20px;
+
+    --hh-sidebar-width: 236px;
+    --hh-gutter: 28px;
+}
+
+@keyframes hhIn {
+    from { opacity: 0; transform: translateY(8px) }
+    to   { opacity: 1; transform: none }
+}
+
+@keyframes hhToast {
+    from { opacity: 0; transform: translateY(10px) }
+    to   { opacity: 1; transform: none }
+}
+
+/* The interlocking-diamond motif behind the sidebar and every dark panel.
+   Sits in an absolutely positioned child so it never captures clicks. */
+.hh-pattern {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: .09;
+    background-image:
+        linear-gradient(45deg, transparent 46%, var(--hh-gold-100) 46%, var(--hh-gold-100) 54%, transparent 54%),
+        linear-gradient(-45deg, transparent 46%, var(--hh-gold-100) 46%, var(--hh-gold-100) 54%, transparent 54%);
+    background-size: 34px 34px;
+}
+
+.hh-enter { animation: hhIn .28s ease }
+
+/* Uppercase micro-label used above every field and stat. */
+.hh-label {
+    font: 500 10.5px var(--hh-font-sans);
+    letter-spacing: .11em;
+    text-transform: uppercase;
+    color: var(--hh-text-4);
+}
+
+.hh-serif { font-family: var(--hh-font-serif) }
+.hh-mono { font-family: var(--hh-font-mono) }
+
+.hh-arabic {
+    font-family: var(--hh-font-arabic);
+    direction: rtl;
+}

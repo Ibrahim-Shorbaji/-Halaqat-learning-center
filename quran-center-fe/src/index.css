@@ -5,5 +5,13 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--hh-font-sans);
+  color: var(--hh-text);
+  background: var(--hh-bg);
+  -webkit-font-smoothing: antialiased;
 }
+
+a { color: var(--hh-green-700) }
+a:hover { color: var(--hh-gold) }
+
+input, button, select, textarea { font-family: inherit }

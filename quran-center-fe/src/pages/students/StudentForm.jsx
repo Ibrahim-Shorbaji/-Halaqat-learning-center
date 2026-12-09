@@ -1,167 +1,201 @@
 import { useEffect, useState } from 'react'
-import { Modal, Form, Input, InputNumber, Select, DatePicker, Button, message } from 'antd'
-import dayjs from 'dayjs'
 import { createStudent, updateStudent } from '../../api/studentApi'
 import { getAllHalqas } from '../../api/halqaApi'
+import { useToast } from '../../store/toastContext'
+import useForm from '../../lib/useForm'
+import {
+    Banner, Button, Field, Input, JuzPicker, Modal, Segmented, Select,
+} from '../../components/ui'
+
+const STATUS_OPTIONS = [
+    { value: 'ACTIVE', label: 'Active' },
+    { value: 'INACTIVE', label: 'Inactive' },
+    { value: 'SUSPENDED', label: 'Suspended' },
+]
+
+const blank = () => ({
+    fullName: '', username: '', password: '', phone: '',
+    age: '', dateOfBirth: '', address: '',
+    guardianName: '', guardianPhone: '',
+    halqaId: '', enrollmentStatus: 'ACTIVE', juzMemorized: [],
+})
 
 const StudentForm = ({ open, onClose, onSuccess, student }) => {
-    const [form] = Form.useForm()
     const [halqas, setHalqas] = useState([])
     const isEdit = !!student
+    const toast = useToast()
+
+    const form = useForm({
+        initialValues: blank(),
+        validate: (v) => {
+            const age = parseInt(v.age, 10)
+            return {
+                fullName: !v.fullName.trim() ? 'Full name is required.' : null,
+                // Credentials are set once, at creation.
+                username: !isEdit && !v.username.trim()
+                    ? 'A username is required — the student signs in with it.'
+                    : null,
+                password: !isEdit && v.password.trim().length < 6
+                    ? 'Password must be at least 6 characters.'
+                    : null,
+                age: v.age && (Number.isNaN(age) || age < 4 || age > 80)
+                    ? 'Age must be a number between 4 and 80.'
+                    : null,
+            }
+        },
+    })
+
+    const { reset, values, setValue } = form
 
     useEffect(() => {
-        const fetchHalqas = async () => {
-            try {
-                const response = await getAllHalqas()
-                setHalqas(response.data)
-            } catch {
-                message.error('Failed to load halqas')
-            }
-        }
-        fetchHalqas()
+        getAllHalqas()
+            .then((res) => setHalqas(res.data))
+            .catch(() => toast('Could not load halqas'))
     }, [])
 
     useEffect(() => {
-        if (student) {
-            form.setFieldsValue({
-                fullName: student.fullName,
-                phone: student.phone,
-                age: student.age,
-                dateOfBirth: student.dateOfBirth ? dayjs(student.dateOfBirth) : null,
-                address: student.address,
-                guardianName: student.guardianName,
-                guardianPhone: student.guardianPhone,
-                halqaId: student.halqaId,
-                enrollmentStatus: student.enrollmentStatus,
-            })
+        if (!open) return
+        reset(student
+            ? {
+                ...blank(),
+                fullName: student.fullName || '',
+                phone: student.phone || '',
+                age: student.age != null ? String(student.age) : '',
+                dateOfBirth: student.dateOfBirth || '',
+                address: student.address || '',
+                guardianName: student.guardianName || '',
+                guardianPhone: student.guardianPhone || '',
+                halqaId: student.halqaId ? String(student.halqaId) : '',
+                enrollmentStatus: student.enrollmentStatus || 'ACTIVE',
+                juzMemorized: student.juzMemorized || [],
+            }
+            : blank())
+    }, [open, student, reset])
+
+    const onSubmit = form.handleSubmit(async (v) => {
+        const payload = {
+            fullName: v.fullName.trim(),
+            phone: v.phone.trim() || null,
+            age: v.age === '' ? null : parseInt(v.age, 10),
+            dateOfBirth: v.dateOfBirth || null,
+            address: v.address.trim() || null,
+            guardianName: v.guardianName.trim() || null,
+            guardianPhone: v.guardianPhone.trim() || null,
+            halqaId: v.halqaId ? Number(v.halqaId) : null,
+            enrollmentStatus: v.enrollmentStatus,
+            juzMemorized: v.juzMemorized,
+            ...(isEdit ? {} : {
+                username: v.username.trim(),
+                password: v.password,
+            }),
+        }
+
+        if (isEdit) {
+            await updateStudent(student.id, payload)
+            toast(`${payload.fullName} updated`)
         } else {
-            form.resetFields()
+            await createStudent(payload)
+            toast(`${payload.fullName} enrolled`)
         }
-    }, [student, form])
-
-    const onFinish = async (values) => {
-        try {
-            const payload = {
-                ...values,
-                dateOfBirth: values.dateOfBirth
-                    ? values.dateOfBirth.format('YYYY-MM-DD')
-                    : null,
-            }
-
-            if (isEdit) {
-                await updateStudent(student.id, payload)
-                message.success('Student updated successfully')
-            } else {
-                await createStudent(payload)
-                message.success('Student created successfully')
-            }
-            form.resetFields()
-            onSuccess()
-        } catch (error) {
-            const data = error.response?.data
-            if (data?.fields) {
-                const fieldErrors = Object.entries(data.fields).map(([name, message]) => ({
-                    name,
-                    errors: [message]
-                }))
-                form.setFields(fieldErrors)
-            } else {
-                message.error(data?.message || 'Something went wrong')
-            }
-        }
-    }
+        onSuccess()
+    })
 
     return (
         <Modal
-            title={isEdit ? 'Edit Student' : 'Add New Student'}
             open={open}
-            onCancel={() => { form.resetFields(); onClose() }}
-            footer={null}
-            width={600}
+            onClose={onClose}
+            title={isEdit ? 'Edit student' : 'Add student'}
+            sub={isEdit
+                ? 'Credentials are set once, when the account is created.'
+                : 'Creates the student account and enrols them in a circle.'}
+            width={580}
+            footer={
+                <>
+                    <span className="hh-count">They sign in with the username and password.</span>
+                    <div style={{ display: 'flex', gap: 9 }}>
+                        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+                        <Button onClick={onSubmit} disabled={form.submitting}>
+                            {form.submitting ? 'Saving…' : isEdit ? 'Save changes' : 'Enrol student'}
+                        </Button>
+                    </div>
+                </>
+            }
         >
-            <Form form={form} layout="vertical" onFinish={onFinish} style={{ marginTop: '16px' }}>
-
-                <Form.Item
-                    label="Full Name"
-                    name="fullName"
-                    rules={[{ required: true, message: 'Please enter full name' }]}
-                >
-                    <Input placeholder="e.g. Ahmad Mohammad" />
-                </Form.Item>
+            <form onSubmit={onSubmit} noValidate className="hh-form-grid">
+                <Field label="Full name" error={form.errors.fullName} span={2}>
+                    <Input {...form.field('fullName')} placeholder="Yusuf Kareem Al-Amin" />
+                </Field>
 
                 {!isEdit && (
                     <>
-                        <Form.Item
-                            label="Username"
-                            name="username"
-                            rules={[{ required: true, message: 'Please enter username' }]}
-                        >
-                            <Input placeholder="e.g. ahmad_m" />
-                        </Form.Item>
+                        <Field label="Username" error={form.errors.username}>
+                            <Input {...form.field('username')} autoComplete="off" placeholder="yusuf.alamin" />
+                        </Field>
 
-                        <Form.Item
-                            label="Password"
-                            name="password"
-                            rules={[{ required: true, message: 'Please enter password' }]}
-                        >
-                            <Input.Password placeholder="Enter password" />
-                        </Form.Item>
+                        <Field label="Temporary password" error={form.errors.password}>
+                            <Input
+                                {...form.field('password')}
+                                type="password"
+                                autoComplete="new-password"
+                                placeholder="at least 6 characters"
+                            />
+                        </Field>
                     </>
                 )}
 
-                <Form.Item label="Phone" name="phone">
-                    <Input placeholder="e.g. 0599999999" />
-                </Form.Item>
+                <Field label="Phone">
+                    <Input {...form.field('phone')} mono placeholder="+962 79 000 0000" />
+                </Field>
 
-                <Form.Item label="Age" name="age">
-                    <InputNumber min={3} max={100} style={{ width: '100%' }} placeholder="e.g. 12" />
-                </Form.Item>
+                <Field label="Age" error={form.errors.age}>
+                    <Input {...form.field('age')} mono inputMode="numeric" placeholder="14" />
+                </Field>
 
-                <Form.Item label="Date of Birth" name="dateOfBirth">
-                    <DatePicker style={{ width: '100%' }} />
-                </Form.Item>
+                <Field label="Date of birth">
+                    <Input {...form.field('dateOfBirth')} type="date" />
+                </Field>
 
-                <Form.Item label="Address" name="address">
-                    <Input placeholder="e.g. Amman, Jordan" />
-                </Form.Item>
-
-                <Form.Item label="Guardian Name" name="guardianName">
-                    <Input placeholder="e.g. Mohammad Ahmad" />
-                </Form.Item>
-
-                <Form.Item label="Guardian Phone" name="guardianPhone">
-                    <Input placeholder="e.g. 0599999998" />
-                </Form.Item>
-
-                <Form.Item label="Halqa" name="halqaId">
+                <Field label="Halqa">
                     <Select
-                        placeholder="Select a halqa"
-                        allowClear
-                        options={halqas.map(h => ({
-                            value: h.id,
-                            label: h.name
-                        }))}
+                        {...form.field('halqaId')}
+                        placeholder="No circle yet"
+                        options={halqas.map((h) => ({ value: String(h.id), label: h.name }))}
                     />
-                </Form.Item>
+                </Field>
 
-                <Form.Item label="Enrollment Status" name="enrollmentStatus">
-                    <Select
-                        placeholder="Select status"
-                        options={[
-                            { value: 'ACTIVE', label: 'Active' },
-                            { value: 'INACTIVE', label: 'Inactive' },
-                            { value: 'SUSPENDED', label: 'Suspended' },
-                        ]}
+                <Field label="Guardian name">
+                    <Input {...form.field('guardianName')} placeholder="Kareem Al-Amin" />
+                </Field>
+
+                <Field label="Guardian phone">
+                    <Input {...form.field('guardianPhone')} mono placeholder="+962 79 000 0000" />
+                </Field>
+
+                <Field label="Address" span={2}>
+                    <Input {...form.field('address')} placeholder="Sweifieh, Amman" />
+                </Field>
+
+                <Field label="Enrolment status">
+                    <Segmented
+                        options={STATUS_OPTIONS}
+                        value={values.enrollmentStatus}
+                        onChange={(status) => setValue('enrollmentStatus', status)}
                     />
-                </Form.Item>
+                </Field>
 
-                <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
-                    <Button onClick={onClose} style={{ marginRight: '8px' }}>Cancel</Button>
-                    <Button type="primary" htmlType="submit">
-                        {isEdit ? 'Save Changes' : 'Add Student'}
-                    </Button>
-                </Form.Item>
-            </Form>
+                <div style={{ gridColumn: 'span 2' }}>
+                    <Field label="Juz already memorized">
+                        <JuzPicker
+                            value={values.juzMemorized}
+                            onChange={(juz) => setValue('juzMemorized', juz)}
+                        />
+                    </Field>
+                </div>
+
+                {form.error && (
+                    <div style={{ gridColumn: 'span 2' }}><Banner>{form.error}</Banner></div>
+                )}
+            </form>
         </Modal>
     )
 }

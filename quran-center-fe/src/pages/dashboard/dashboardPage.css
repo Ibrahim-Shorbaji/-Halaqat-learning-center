@@ -1,0 +1,70 @@
+/* Staff dashboard (F4). */
+
+.hh-dash { display: flex; flex-direction: column; gap: 20px }
+
+.hh-dash-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 16px;
+}
+
+/* Today's circles is the busier panel, so it takes the wider column. */
+.hh-dash-cols {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 980px) {
+    .hh-dash-cols { grid-template-columns: 1fr }
+}
+
+.hh-circle-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 13px 18px;
+    border-bottom: 1px solid var(--hh-border-faint);
+    flex-wrap: wrap;
+}
+
+.hh-circle-row:last-child { border-bottom: none }
+
+.hh-circle-time {
+    width: 62px;
+    flex: none;
+    font: 500 12.5px var(--hh-font-mono);
+    color: var(--hh-text-3);
+}
+
+.hh-circle-main { flex: 1 1 180px; min-width: 160px }
+
+/* Full-width ayah band closing the page — the design's dashboard had this as a
+   card in the right column, which looked thin once Closest to khatma was cut. */
+.hh-ayah {
+    position: relative;
+    overflow: hidden;
+    background: var(--hh-green-700);
+    border-radius: var(--hh-radius-lg);
+    padding: 18px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.hh-ayah > * { position: relative }
+
+.hh-ayah-text {
+    font-family: var(--hh-font-arabic);
+    direction: rtl;
+    font-size: 22px;
+    color: var(--hh-gold-050);
+}
+
+.hh-ayah-ref {
+    font: 400 11px var(--hh-font-sans);
+    color: var(--hh-green-soft);
+}
