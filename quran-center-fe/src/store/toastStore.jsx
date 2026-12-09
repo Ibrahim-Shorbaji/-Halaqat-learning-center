@@ -3,7 +3,7 @@ import { ToastContext } from './toastContext'
 
 const DURATION = 2600
 
-// Replaces antd's `message` — one bottom-centre pill at a time, as in the design.
+// Replaces the old message API — one bottom-centre pill at a time, as in the design.
 export const ToastProvider = ({ children }) => {
     const [toast, setToast] = useState(null)
     const timer = useRef(null)

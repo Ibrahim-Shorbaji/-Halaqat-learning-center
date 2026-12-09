@@ -10,6 +10,9 @@ import java.util.Optional;
 @Repository
 public interface StudentRepository extends JpaRepository<Student, Long> {
     List<Student> findByHalqaId(Long halqaId);
+    // Students in the circles taught by the sheikh who signs in with this username
+    List<Student> findByHalqaSheikhUserUsername(String username);
     Optional<Student> findByUserId(Long userId);
+    Optional<Student> findByUserUsername(String username);
     boolean existsByUserId(Long userId);
 }

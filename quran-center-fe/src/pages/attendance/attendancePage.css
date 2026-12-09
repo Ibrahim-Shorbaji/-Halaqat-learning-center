@@ -13,6 +13,11 @@
     flex-wrap: wrap;
 }
 
+/* The picker gives up width before the buttons wrap to a second line. */
+.hh-att-bar > .hh-toolbar-group:first-child { flex: 1 1 0; min-width: 0 }
+.hh-att-picker { flex: 0 1 220px; min-width: 120px }
+.hh-att-bar .hh-pill { white-space: nowrap }
+
 .hh-att-summary {
     margin: 0 calc(-1 * var(--hh-gutter));
     padding: 14px var(--hh-gutter);

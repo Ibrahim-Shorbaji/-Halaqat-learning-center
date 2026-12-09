@@ -14,7 +14,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -48,19 +50,22 @@ public class DashboardServiceImpl implements DashboardService {
             attendanceRate = Math.round((presentCount * 100.0 / monthAttendance.size()) * 10.0) / 10.0;
         }
 
-        // Today's schedule — only halqas that actually meet today
+        // Today's schedule — only halqas that meet today, each with today's times
         WeekDay todayWeekDay = WeekDay.from(today.getDayOfWeek());
         List<AdminDashboardResponse.TodayScheduleItem> todaySchedule = halqaRepository.findAll()
                 .stream()
-                .filter(h -> h.isActive())
-                .filter(h -> h.getSchedule().stream().anyMatch(s -> s.getDay() == todayWeekDay))
-                .map(h -> AdminDashboardResponse.TodayScheduleItem.builder()
-                        .halqaName(h.getName())
-                        .sheikhName(h.getSheikh() != null ? h.getSheikh().getUser().getFullName() : "—")
-                        .schedule(HalqaServiceImpl.formatSchedule(h.getSchedule()) != null
-                                ? HalqaServiceImpl.formatSchedule(h.getSchedule())
+                .filter(Halqa::isActive)
+                .flatMap(h -> h.getSchedule().stream()
+                        .filter(s -> s.getDay() == todayWeekDay)
+                        .map(slot -> Map.entry(h, slot)))
+                .sorted(Comparator.comparing(e -> e.getValue().getStartTime()))
+                .map(e -> AdminDashboardResponse.TodayScheduleItem.builder()
+                        .halqaName(e.getKey().getName())
+                        .sheikhName(e.getKey().getSheikh() != null
+                                ? e.getKey().getSheikh().getUser().getFullName()
                                 : "—")
-                        .studentCount(h.getStudents() != null ? h.getStudents().size() : 0)
+                        .schedule(HalqaServiceImpl.formatSlotTime(e.getValue()))
+                        .studentCount(e.getKey().getStudents() != null ? e.getKey().getStudents().size() : 0)
                         .build())
                 .collect(Collectors.toList());
 

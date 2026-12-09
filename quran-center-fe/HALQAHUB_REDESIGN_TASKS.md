@@ -9,13 +9,13 @@ Rebuilding the console to match `HalqaHub Console.dc.html` (Claude Design projec
 
 ## Where we are
 
-**20 done · 7 started · 21 not started · 4 blocked** — 52 tasks total.
+**36 done · 1 started · 11 not started · 4 blocked** — 52 tasks total.
 
 Three features are queued beyond the redesign: **messaging** (designed, all three roles, admin a party to every thread), **Arabic + RTL localization** (designed, retrofits every built screen), and a **chatbot** whose scope is still open.
 
 **Groups 1 and 2 are finished.** Every staff screen, every create form and the sheikhs page are on
-the new design system. **Ant Design is down to a single file** — `StudentPortalPage` — so the
-uninstall (F19) is now gated only on the student portal, which needs B11c.
+the new design system. **The student side is built too** — portal home, My progress, My homework and
+My attendance — and **Ant Design is uninstalled** (F19).
 
 ## Delivery plan
 
@@ -24,12 +24,13 @@ endpoints land — each phase below unblocks the work beside it.
 
 | Phase | You (backend) | Me (frontend) |
 |---|---|---|
-| **1 · Fill in the numbers** | ~~B6~~ ✅ · ~~B3~~ ✅ · **B4** | B6 and B3 consumed; F10's columns still wait on B4 |
-| **2 · Real dashboards** | B11a · B11b · B10 | move the dashboard off client-side derivation; build the review queue |
-| **3 · Sheikh scoping** | B12 | F15 / F16 — scoped counts and lists |
-| **4 · Student portal** | B11c · B9s · B13 decision | F11a–d · F18 · **F19 remove Ant Design** |
+| ~~**1 · Fill in the numbers**~~ ✅ | ~~B6 · B3 · B4~~ | all consumed — no staff screen shows a placeholder `—` any more |
+| **2 · Real dashboards** ← next | B11a · B11b · B10 | move the dashboard off client-side derivation; build the review queue |
+| ~~**3 · Sheikh scoping**~~ ✅ | ~~B12~~ | F15 / F16 needed no FE change — the endpoints now scope themselves |
+| ~~**4 · Student portal**~~ ✅ | B11c / B9s not needed · B13 decision still open | F11a–d ✅ · F19 ✅ · F18 waits on B13 |
 
-Phase 1 matters most: five finished screens show `—` where real numbers belong.
+Phase 1 is finished. Phase 2 is next: the dashboard still derives today's circles in the browser and
+its review queue is an empty state.
 
 ---
 
@@ -98,25 +99,37 @@ GET /homework/pending-review
 
 Admin sees the centre, sheikh sees their own circles. `PATCH /homework/{id}/review` already exists.
 
-### 5. B4 + B4b — sheikh profile
+### 5. B4 + B4b — sheikh profile ✅
 
 ```java
 // Sheikh entity
-private String  ijazah;     // Hafs 'an 'Asim, Warsh 'an Nafi', Qalun 'an Nafi', Al-Duri 'an Abi 'Amr
-private boolean onLeave;
+private Riwayah ijazah;     // enum: HAFS, WARSH, QALUN, AL_DURI — null when not recorded
+private boolean onLeave;    // column defaults to false for existing rows
 
 // SheikhResponse adds
 private List<String> halqaNames;
-private Integer      studentCount;
-private Double       averageGrade;
+private int          studentCount;
+private Double       averageGrade;   // mean grade of the tasmee this sheikh heard
 ```
 
-Plus `ijazah` on `CreateSheikhRequest` / `UpdateSheikhRequest`. Needed for F10.
+`ijazah` on `CreateSheikhRequest`; `ijazah` + `onLeave` on `UpdateSheikhRequest`.
 
-### 6. B12 — scope for sheikhs
+### 6. B12 — scope for sheikhs, and API access by role ✅
 
-`GET /students` and `GET /halqas` currently return everything regardless of role. A `SHEIKH` caller
-should see only students and circles from the halqas they teach.
+Found in testing: the pages were role-protected but the endpoints weren't, so a student's token could
+read every student (guardian phones included), every halqa and every sheikh.
+
+- `security/AccessGuard` (`@access`) adds record-level checks used from `@PreAuthorize`:
+  `canViewStudent` (admin · the student's sheikh · the student themselves), `canTeachStudent`,
+  `canTeachAll` (every student on a roll), `canViewHalqa` (admin · its sheikh), `isSheikhSelf`.
+- `GET /students` is staff-only and scoped: a sheikh gets only their circles' students (`getStudentsForUser`).
+- `GET /halqas`, `GET /sheikhs` staff-only · `GET /tasmee` admin-only · per-student reads
+  (`/students/{id}`, attendance, tasmee, homework) go through `canViewStudent` · per-halqa reads through
+  `canViewHalqa` · recording tasmee, homework or a roll requires teaching that student.
+- `GlobalExceptionHandler`: bad credentials → 401 "Incorrect username or password.", disabled account → 401,
+  `AccessDeniedException` → 403. Both used to fall into the generic 500.
+- FE: a sheikh opening another circle's student sees "This student isn't in one of your circles."
+- Not yet re-tested in the running app.
 
 ### 7. B11c + B9s — student portal
 
@@ -129,12 +142,11 @@ GET /dashboard/student
 GET /attendance/me?limit=12      // self-scoped, no student id in the URL
 ```
 
-### 8. Outstanding fixes
+### 8. Outstanding fixes ✅
 
-- `UpdateHalqaRequest` has no `focus` — the edit form silently discards changes to it
-- duplicate schedule days are de-duped rather than rejected
-- `validateSlot` runs inside `.peek()`
-- `DashboardServiceImpl` has an unreachable null branch and calls `formatSchedule` twice
+All four closed: `focus` on `UpdateHalqaRequest`, duplicate days rejected with a 400, `validateSlot`
+out of `.peek()`, and the admin dashboard's `todaySchedule` now carries today's slot time only
+(sorted by start time) with the dead branch gone.
 
 ---
 
@@ -142,13 +154,13 @@ GET /attendance/me?limit=12      // self-scoped, no student id in the URL
 
 | ID | Task | Status | What's left |
 |---|---|---|---|
-| B1 | Halqa schedule as day + start/end slots | 🟡 | reject duplicate days · move `validateSlot` out of `.peek()` · dashboard shows the whole week instead of today's slot |
-| B2 | Halqa focus (Hifz / Tajweed) | 🟡 | old rows backfilled; `UpdateHalqaRequest` still omits focus, so the edit form silently discards changes |
+| B1 | Halqa schedule as day + start/end slots | ✅ | duplicate days rejected · `validateSlot` out of `.peek()` · dashboard `todaySchedule` carries today's slot only |
+| B2 | Halqa focus (Hifz / Tajweed) | ✅ | `UpdateHalqaRequest` takes `focus`, so edits stick |
 | B5 | Student memorized juz | ✅ | — |
 | B14 | `fullName` on `JwtResponse` | ✅ | — |
-| F0 | Design system — tokens, primitives, toast, `useForm` | 🟡 | AntD still installed (see F19) |
-| F1 | App shell — sidebar, topbar, page titles | ✅ | nav count badges wired; sheikh counts narrow once B12 lands |
-| F2 | Routing — student routes, sheikh access to `/students` | 🟡 | 3 student routes render a placeholder |
+| F0 | Design system — tokens, primitives, toast, `useForm` | ✅ | AntD gone; the reset rules the screens relied on now live in `index.css` |
+| F1 | App shell — sidebar, topbar, page titles | ✅ | nav count badges wired; sheikh counts are scoped by the API (B12) · reload after any roster write (`onRosterChange` in `axiosInstance`) |
+| F2 | Routing — student routes, sheikh access to `/students` | ✅ | student routes render real pages; `Placeholder` deleted |
 | F3 | Login page | ✅ | — |
 
 *Dropped: B7 (tasmee type + decimal grade) — tasmee stays exactly as it was.*
@@ -162,34 +174,34 @@ GET /attendance/me?limit=12      // self-scoped, no student id in the URL
 | B8 | Bulk roll save | ✅ | `POST /attendance` already takes a list and upserts on `(student, date)` — I was wrong that it was one-at-a-time |
 | B9 | Student attendance history | ✅ | `GET /attendance/student/{id}` returns newest-first; the FE slices 12 |
 | B10 | Homework review queue | 🟡 | `PATCH /homework/{id}/review` exists; the `GET /homework/pending-review` list does not |
-| F4 | Dashboard | ✅ | today's circles derived client-side from halqa slots; review queue is an empty state until B10 |
-| F5 | Attendance | ✅ | reopening a circle restores the saved roll; re-saving says "updated" |
-| F6 | Students list | ✅ | — |
+| F4 | Dashboard | ✅ | today's circles derived client-side from halqa slots; review queue is an empty state until B10 (user-facing wording, no dev note) · singular/plural counts |
+| F5 | Attendance | ✅ | reopening a circle restores the saved roll; any edit clears "Roll saved"; EXCUSED rows load, count and are labelled |
+| F6 | Students list | ✅ | a status filter with no matches says "No inactive students." |
 | F7 | Student profile | ✅ | hero, tabs, juz map, tasmee, homework, attendance, guardian |
 | F8 | Halqas | ✅ | Roll saved / Today / Scheduled, via `useSavedRolls` |
 | F9 | Halqa detail | ✅ | circle averages are the mean of server-supplied per-student values |
-| F12a | Record tasmee modal | ✅ | structured surah/ayah fields; sheikh defaults to the student's circle |
+| F12a | Record tasmee modal | ✅ | structured surah/ayah fields; sheikh defaults to the student's circle · both ayahs required, grade a whole 0–10 (matches the DTO) · saving reloads the profile's average grade |
 
 ## Group 2 · Admin only
 
 | ID | Task | Status | Notes |
 |---|---|---|---|
-| B4 | Sheikh riwayah + on-leave, richer `SheikhResponse` | ⬜ | |
+| B4 | Sheikh riwayah + on-leave, richer `SheikhResponse` | ✅ | `Riwayah` enum; `averageGrade` is over the tasmee the sheikh heard |
 | B11a | Admin dashboard payload | ⬜ | current response covers almost none of the screen |
-| B4b | New fields on the create DTOs | 🟡 | halqa and student done; sheikh not |
-| F10 | Sheikhs page | ✅ | Riwayah and Students columns show `—` until B4 |
-| F12b | Add student / sheikh / halqa modals | ✅ | all three on the design system; modal pins header/footer and scrolls the body |
-| F13 | Halqa schedule input | ✅ | repeatable day rows with add/remove, times to 10 PM · `scheduleText` separator still differs from the design (one line in `HalqaServiceImpl`) |
+| B4b | New fields on the create DTOs | ✅ | halqa, student and sheikh |
+| F10 | Sheikhs page | ✅ | Halqas column lists circle names; Riwayah, Students and Standing are real · form has an ijazah select and, on edit, Active / On leave |
+| F12b | Add student / sheikh / halqa modals | ✅ | all three on the design system; modal pins header/footer and scrolls the body · fixed an infinite re-render (`useForm.reset` was rebuilt every render) that wiped typing in every modal · edit-mode wording corrected |
+| F13 | Halqa schedule input | ✅ | sheikh dropdown hides on-leave sheikhs (keeps the one already assigned) · repeatable day rows with add/remove, times to 10 PM · `scheduleText` separator still differs from the design (one line in `HalqaServiceImpl`) |
 | F14 | Hide create buttons from sheikhs | ✅ | `canManage` on students and halqas; sheikhs page is admin-only by route |
 
 ## Group 3 · Sheikh only
 
 | ID | Task | Status | Notes |
 |---|---|---|---|
-| B12 | Scope `GET /students` to the sheikh's halqas | ⬜ | the FE route is already open to them |
+| B12 | Scope `GET /students` to the sheikh's halqas | ✅ | plus role checks on every read endpoint (see §6) · 401/403 instead of 500 |
 | B11b | Sheikh dashboard payload | ⬜ | same shape as B11a, scoped |
-| F15 | Scoped nav counts and wording | ⬜ | labels done, counts not |
-| F16 | Scope students / halqas / attendance to own circles | ⬜ | |
+| F15 | Scoped nav counts and wording | ✅ | counts come from the now-scoped list endpoints |
+| F16 | Scope students / halqas / attendance to own circles | ✅ | lists scoped by the API; another circle's student shows a no-access state |
 | F17 | Create buttons hidden | ✅ | covered by F14 |
 
 ## Group 4 · Student only
@@ -199,12 +211,12 @@ Read-only throughout.
 | ID | Task | Status | Notes |
 |---|---|---|---|
 | B13 | Today's portion | ⛔ | no backend concept exists — needs a decision |
-| B11c | Portal payload | ⬜ | next circle, stats, recent tasmee, homework |
-| B9s | Own attendance window | ⬜ | same as B9, self-scoped |
-| F11a | Portal home | ⬜ | design now computes "now or next" circle from the slots, not a fixed time |
-| F11b | My progress | ⬜ | reuses `JuzMap` |
-| F11c | My homework | ⬜ | |
-| F11d | My attendance | ⬜ | |
+| B11c | Portal payload | ✅ | **not needed** — the portal composes `/auth/my-profile`, `/students/{me}` (stats), `/halqas/{mine}` (schedule) and the per-student lists, all self-scoped by `AccessGuard`. `GET /halqas/{id}` now admits a student for their own circle (`canViewHalqaDetails`); the roster endpoint does not |
+| B9s | Own attendance window | ✅ | **not needed** — `GET /attendance/student/{id}` is self-scoped by `canViewStudent` |
+| F11a | Portal home | ✅ | stat tiles, My circle (now / today / next from the slots via `nextMeeting`), homework due, recent tasmee · data from `useMyRecord` |
+| F11b | My progress | ✅ | read-only `JuzMap`, all tasmee with sheikh, mistakes, notes |
+| F11c | My homework | ✅ | To do (soonest due first, overdue in red) and Reviewed |
+| F11d | My attendance | ✅ | rate (present or late, same as staff), counts, every session |
 | F18 | "Today's portion" topbar pill | ⛔ | blocked on B13 |
 
 ## Group 5 · Messaging — over WebSocket
@@ -244,17 +256,25 @@ Two panes, `308px` list + thread, filling the viewport below the topbar.
 A conversation is any two users, so the pair is unique (admin included). Keeping a `Conversation` row
 (rather than deriving it) buys `lastMessageAt` for ordering the list and a cheap unread count.
 
+**Decided 9 Dec:** messaging lives **inside `quran-center-be`**, not a separate service — same JWT,
+same `User`/`Student`/`Sheikh` entities, one deploy. It gets its own package so it extracts later if
+it ever needs to. Two model decisions settled at the same time: `Message` has **no `receiver`**
+column (derivable from the conversation; `readAt` is what the unread badge needs) and `Conversation`
+has **no `@OneToMany List<Message>`** (threads grow without limit — page via the repository). The
+pair is stored **ordered** (`userA.id < userB.id`) under a unique constraint, or the same two people
+end up with two threads.
+
 ```java
 // Conversation — unique on the ordered user pair
-User userA;  User userB;
-LocalDateTime lastMessageAt;
+User userA;  User userB;      // stored ordered: userA.id < userB.id, unique together
+LocalDateTime lastMessageAt; // orders the conversation list
 
 // Message
-Conversation conversation;
-User sender;              // either side; role comes from the user
-String body;              // @NotBlank, cap the length
-LocalDateTime sentAt;     // @CreationTimestamp
-LocalDateTime readAt;     // null until the counterpart opens the thread
+Conversation conversation;   // @ManyToOne(LAZY) — owning side, no inverse collection
+User sender;                 // either side; role comes from the user
+String body;                 // @NotBlank, @Size(max = 2000)
+LocalDateTime sentAt;        // @CreationTimestamp
+LocalDateTime readAt;        // null until the counterpart opens the thread
 ```
 
 ```
@@ -350,7 +370,7 @@ before F24 starts.
 
 | ID | Task | Status | Notes |
 |---|---|---|---|
-| F19 | Remove Ant Design | 🟡 | **one file left** — `StudentPortalPage`, which needs B11c |
+| F19 | Remove Ant Design | ✅ | `antd` and `@ant-design/icons` uninstalled |
 
 ---
 

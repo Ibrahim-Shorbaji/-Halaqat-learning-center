@@ -21,12 +21,16 @@ public class HalqaController {
 
     private final HalqaService halqaService;
 
+    // Already scoped: a sheikh gets only their own circles.
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'SHEIKH')")
     public ResponseEntity<List<HalqaResponse>> getHalqas(Authentication authentication) {
         return ResponseEntity.ok(halqaService.getHalqasForUser(authentication.getName()));
     }
 
+    // A student may read their own circle, for its schedule on the portal.
     @GetMapping("/{id}")
+    @PreAuthorize("@access.canViewHalqaDetails(#id, authentication)")
     public ResponseEntity<HalqaResponse> getHalqaById(@PathVariable Long id) {
         return ResponseEntity.ok(halqaService.getHalqaById(id));
     }

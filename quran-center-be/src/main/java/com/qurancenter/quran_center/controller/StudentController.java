@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,12 +21,15 @@ public class StudentController {
 
     private final StudentService studentService;
 
+    // A sheikh gets only the students in their own circles.
     @GetMapping
-    public ResponseEntity<List<StudentResponse>> getAllStudents() {
-        return ResponseEntity.ok(studentService.getAllStudents());
+    @PreAuthorize("hasAnyRole('ADMIN', 'SHEIKH')")
+    public ResponseEntity<List<StudentResponse>> getAllStudents(Authentication authentication) {
+        return ResponseEntity.ok(studentService.getStudentsForUser(authentication.getName()));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@access.canViewStudent(#id, authentication)")
     public ResponseEntity<StudentResponse> getStudentById(@PathVariable Long id) {
         return ResponseEntity.ok(studentService.getStudentById(id));
     }
@@ -51,6 +55,7 @@ public class StudentController {
     }
 
     @GetMapping("/halqa/{halqaId}")
+    @PreAuthorize("@access.canViewHalqa(#halqaId, authentication)")
     public ResponseEntity<List<StudentResponse>> getStudentsByHalqa(@PathVariable Long halqaId) {
         return ResponseEntity.ok(studentService.getStudentsByHalqa(halqaId));
     }

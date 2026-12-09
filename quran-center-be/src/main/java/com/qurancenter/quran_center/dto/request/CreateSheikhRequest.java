@@ -1,5 +1,6 @@
 package com.qurancenter.quran_center.dto.request;
 
+import com.qurancenter.quran_center.enums.Riwayah;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
@@ -17,4 +18,5 @@ public class CreateSheikhRequest {
 
     private String phone;
     private String email;
+    private Riwayah ijazah;
 }

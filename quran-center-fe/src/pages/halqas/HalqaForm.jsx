@@ -112,7 +112,9 @@ const HalqaForm = ({ open, onClose, onSuccess, halqa }) => {
             open={open}
             onClose={onClose}
             title={isEdit ? 'Edit halqa' : 'Add halqa'}
-            sub="Creates a circle you can then assign students to."
+            sub={isEdit
+                ? 'Saved rolls and enrolled students are kept.'
+                : 'Creates a circle you can then assign students to.'}
             width={560}
             footer={
                 <>
@@ -135,7 +137,14 @@ const HalqaForm = ({ open, onClose, onSuccess, halqa }) => {
                     <Select
                         {...form.field('sheikhId')}
                         placeholder="Select a sheikh"
-                        options={sheikhs.map((s) => ({ value: String(s.id), label: s.fullName }))}
+                        // On-leave sheikhs can't take a circle, but one already
+                        // running this circle stays listed so editing doesn't drop him.
+                        options={sheikhs
+                            .filter((s) => !s.onLeave || s.id === halqa?.sheikhId)
+                            .map((s) => ({
+                                value: String(s.id),
+                                label: s.onLeave ? `${s.fullName} (on leave)` : s.fullName,
+                            }))}
                     />
                 </Field>
 
