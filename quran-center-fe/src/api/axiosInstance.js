@@ -26,11 +26,25 @@ axiosInstance.interceptors.request.use(
     (error) => Promise.reject(error)
 )
 
+// Writes to the rosters change the sidebar's counts. Listeners are told after
+// any successful create / update / delete of a student, halqa or sheikh.
+const rosterListeners = new Set()
+export const onRosterChange = (listener) => {
+    rosterListeners.add(listener)
+    return () => rosterListeners.delete(listener)
+}
+const ROSTER_URL = /^\/?(students|halqas|sheikhs)(\/|$)/
+const isRosterWrite = (config) =>
+    config?.method && config.method !== 'get' && ROSTER_URL.test(config.url || '')
+
 // Any 401 on an authenticated call means the session is gone → log out.
 // Login itself also answers 401 on bad credentials, so it is exempt —
 // otherwise a typo would wipe the page before the error could be shown.
 axiosInstance.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        if (isRosterWrite(response.config)) rosterListeners.forEach((listener) => listener())
+        return response
+    },
     (error) => {
         const isLoginRequest = error.config?.url?.includes('/auth/login')
 

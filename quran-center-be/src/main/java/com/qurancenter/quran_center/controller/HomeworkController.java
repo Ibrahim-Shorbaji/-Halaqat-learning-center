@@ -20,13 +20,14 @@ public class HomeworkController {
     private final HomeworkService homeworkService;
 
     @GetMapping("/student/{studentId}")
+    @PreAuthorize("@access.canViewStudent(#studentId, authentication)")
     public ResponseEntity<List<HomeworkResponse>> getHomeworkByStudent(
             @PathVariable Long studentId) {
         return ResponseEntity.ok(homeworkService.getHomeworkByStudent(studentId));
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'SHEIKH')")
+    @PreAuthorize("@access.canTeachStudent(#request.studentId, authentication)")
     public ResponseEntity<HomeworkResponse> createHomework(
             @Valid @RequestBody CreateHomeworkRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)

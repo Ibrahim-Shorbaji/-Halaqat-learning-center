@@ -22,20 +22,21 @@ public class AttendanceController {
     private final AttendanceService attendanceService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'SHEIKH')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SHEIKH') and @access.canTeachAll(#request.attendances, authentication)")
     public ResponseEntity<List<AttendanceResponse>> recordAttendance(
             @Valid @RequestBody RecordAttendanceRequest request) {
         return ResponseEntity.ok(attendanceService.recordAttendance(request));
     }
 
     @GetMapping("/student/{studentId}")
+    @PreAuthorize("@access.canViewStudent(#studentId, authentication)")
     public ResponseEntity<List<AttendanceResponse>> getAttendanceByStudent(
             @PathVariable Long studentId) {
         return ResponseEntity.ok(attendanceService.getAttendanceByStudent(studentId));
     }
 
     @GetMapping("/halqa/{halqaId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SHEIKH')")
+    @PreAuthorize("@access.canViewHalqa(#halqaId, authentication)")
     public ResponseEntity<HalqaRollResponse> getRollByHalqa(
             @PathVariable Long halqaId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {

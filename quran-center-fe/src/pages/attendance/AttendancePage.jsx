@@ -27,6 +27,9 @@ const AttendancePage = () => {
     const [marks, setMarks] = useState({})
     const [loading, setLoading] = useState(false)
     const [saving, setSaving] = useState(false)
+    // storedKey: a roll exists on the server for this circle+date.
+    // savedKey: and the marks on screen still match it.
+    const [storedKey, setStoredKey] = useState(null)
     const [savedKey, setSavedKey] = useState(null)
 
     const toast = useToast()
@@ -46,46 +49,63 @@ const AttendancePage = () => {
     // Roster plus whatever was already recorded for this circle on this date, so
     // reopening a saved roll shows it rather than a blank sheet.
     useEffect(() => {
-        if (!halqaId) return
+        if (!halqaId) return undefined
+        // Switching circles quickly must not let a slower, older response win.
+        let cancelled = false
 
         const load = async () => {
             setLoading(true)
             setMarks({})
             try {
                 const roster = await getStudentsByHalqa(halqaId)
+                if (cancelled) return
                 setStudents(roster.data)
             } catch {
+                if (cancelled) return
                 toast('Could not load the roster')
                 setLoading(false)
                 return
             }
 
+            const key = `${halqaId}:${sessionDate}`
             try {
                 const { data: roll } = await getHalqaRoll(halqaId, sessionDate)
+                if (cancelled) return
                 setMarks(Object.fromEntries(
                     (roll.entries || []).map((entry) => [entry.studentId, entry.status]),
                 ))
-                setSavedKey(roll.saved ? `${halqaId}:${sessionDate}` : null)
+                setStoredKey(roll.saved ? key : null)
+                setSavedKey(roll.saved ? key : null)
             } catch {
                 // An unreadable roll shouldn't stop the roster being marked.
+                if (cancelled) return
+                setStoredKey(null)
                 setSavedKey(null)
             } finally {
-                setLoading(false)
+                if (!cancelled) setLoading(false)
             }
         }
         load()
+        return () => { cancelled = true }
     }, [halqaId, sessionDate])
 
+    // Any change after loading or saving makes the roll unsaved again.
+    const editMarks = (next) => {
+        setMarks(next)
+        setSavedKey(null)
+    }
+
     const counts = useMemo(() => {
-        const tally = { PRESENT: 0, LATE: 0, ABSENT: 0, NONE: 0 }
+        const tally = { PRESENT: 0, LATE: 0, ABSENT: 0, EXCUSED: 0, NONE: 0 }
         students.forEach((s) => { tally[marks[s.id] || 'NONE'] += 1 })
         return tally
     }, [students, marks])
 
     const total = students.length || 1
-    const marked = counts.PRESENT + counts.LATE + counts.ABSENT
+    const marked = counts.PRESENT + counts.LATE + counts.ABSENT + counts.EXCUSED
     const pct = (n) => (n / total) * 100
-    const isSaved = savedKey === `${halqaId}:${sessionDate}`
+    const rollKey = `${halqaId}:${sessionDate}`
+    const isSaved = savedKey === rollKey
 
     const handleSave = async () => {
         if (!marked) return toast('Mark at least one student first')
@@ -100,8 +120,10 @@ const AttendancePage = () => {
                     .filter((s) => marks[s.id])
                     .map((s) => ({ studentId: s.id, status: marks[s.id], notes: null })),
             })
-            setSavedKey(`${halqaId}:${sessionDate}`)
-            toast(`${halqa.name} roll ${isSaved ? 'updated' : 'saved'} · ${marked} of ${students.length} marked`)
+            const wasStored = storedKey === rollKey
+            setStoredKey(rollKey)
+            setSavedKey(rollKey)
+            toast(`${halqa.name} roll ${wasStored ? 'updated' : 'saved'} · ${marked} of ${students.length} marked`)
         } catch (error) {
             toast(error.response?.data?.message || 'Could not save the roll')
         } finally {
@@ -119,7 +141,7 @@ const AttendancePage = () => {
                         value={halqaId}
                         onChange={(e) => setHalqaId(e.target.value)}
                         options={halqas.map((h) => ({ value: String(h.id), label: h.name }))}
-                        style={{ width: 220 }}
+                        className="hh-att-picker"
                     />
                     <input
                         type="date"
@@ -135,7 +157,7 @@ const AttendancePage = () => {
                 <div className="hh-toolbar-group">
                     <Button
                         variant="secondary"
-                        onClick={() => setMarks(
+                        onClick={() => editMarks(
                             Object.fromEntries(students.map((s) => [s.id, 'PRESENT'])),
                         )}
                         disabled={!students.length}
@@ -168,6 +190,9 @@ const AttendancePage = () => {
                     <span style={{ color: 'var(--hh-green-700)' }}>{counts.PRESENT} present</span>
                     <span style={{ color: 'var(--hh-gold)' }}>{counts.LATE} late</span>
                     <span style={{ color: 'var(--hh-danger)' }}>{counts.ABSENT} absent</span>
+                    {counts.EXCUSED > 0 && (
+                        <span style={{ color: 'var(--hh-text-3)' }}>{counts.EXCUSED} excused</span>
+                    )}
                     <span style={{ color: 'var(--hh-text-4)' }}>{counts.NONE} unmarked</span>
                 </div>
             </div>
@@ -189,6 +214,8 @@ const AttendancePage = () => {
                                 {student.averageGrade != null
                                     ? ` · avg ${student.averageGrade.toFixed(1)}`
                                     : ''}
+                                {/* EXCUSED has no button; it stays until another status replaces it. */}
+                                {marks[student.id] === 'EXCUSED' ? ' · excused' : ''}
                             </div>
                         </div>
                         <div className="hh-att-rate">
@@ -200,8 +227,8 @@ const AttendancePage = () => {
                             <Segmented
                                 options={STATUSES}
                                 value={marks[student.id]}
-                                onChange={(status) => setMarks(
-                                    (prev) => ({ ...prev, [student.id]: status }),
+                                onChange={(status) => editMarks(
+                                    { ...marks, [student.id]: status },
                                 )}
                             />
                         </div>
@@ -218,7 +245,7 @@ const AttendancePage = () => {
                 <div style={{ display: 'flex', gap: 9 }}>
                     <Button
                         variant="danger"
-                        onClick={() => setMarks({})}
+                        onClick={() => editMarks({})}
                         disabled={!marked}
                     >
                         Clear roll

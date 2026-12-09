@@ -111,7 +111,11 @@ const StudentForm = ({ open, onClose, onSuccess, student }) => {
             width={580}
             footer={
                 <>
-                    <span className="hh-count">They sign in with the username and password.</span>
+                    <span className="hh-count">
+                        {isEdit
+                            ? 'Username and password stay as they are.'
+                            : 'They sign in with the username and password.'}
+                    </span>
                     <div style={{ display: 'flex', gap: 9 }}>
                         <Button variant="secondary" onClick={onClose}>Cancel</Button>
                         <Button onClick={onSubmit} disabled={form.submitting}>

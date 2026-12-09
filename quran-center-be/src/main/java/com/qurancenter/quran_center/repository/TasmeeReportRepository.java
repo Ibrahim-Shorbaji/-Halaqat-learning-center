@@ -14,4 +14,6 @@ public interface TasmeeReportRepository extends JpaRepository<TasmeeReport, Long
     List<TasmeeReport> findAllByOrderBySessionDateDesc();
     @Query("select r.student.id, avg(r.grade) from TasmeeReport r group by r.student.id")
     List<Object[]> averageGradePerStudent();
+    @Query("select r.sheikh.id, avg(r.grade) from TasmeeReport r group by r.sheikh.id")
+    List<Object[]> averageGradePerSheikh();
 }

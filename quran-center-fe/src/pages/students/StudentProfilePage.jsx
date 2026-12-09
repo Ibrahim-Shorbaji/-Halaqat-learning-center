@@ -28,6 +28,7 @@ const StudentProfilePage = () => {
     const [tab, setTab] = useState('Progress')
     const [tasmeeOpen, setTasmeeOpen] = useState(false)
     const [loading, setLoading] = useState(true)
+    const [forbidden, setForbidden] = useState(false)
 
     const isAdmin = user?.role === 'ADMIN'
     const isStaff = isAdmin || user?.role === 'SHEIKH'
@@ -49,8 +50,10 @@ const StudentProfilePage = () => {
             setLoading(true)
             try {
                 await Promise.all([loadStudent(), loadReports()])
-            } catch {
-                toast('Could not load this student')
+            } catch (error) {
+                // 403: a sheikh opened a student outside their circles.
+                setForbidden(error.response?.status === 403)
+                if (error.response?.status !== 403) toast('Could not load this student')
             } finally {
                 setLoading(false)
             }
@@ -59,6 +62,7 @@ const StudentProfilePage = () => {
     }, [loadStudent, loadReports])
 
     if (loading) return <EmptyState>Loading…</EmptyState>
+    if (forbidden) return <EmptyState>This student isn't in one of your circles.</EmptyState>
     if (!student) return <EmptyState>Student not found.</EmptyState>
 
     const meta = [
@@ -167,7 +171,8 @@ const StudentProfilePage = () => {
             <RecordTasmeeModal
                 open={tasmeeOpen}
                 onClose={() => setTasmeeOpen(false)}
-                onSaved={loadReports}
+                // The hero's average grade comes from the student record, so reload both.
+                onSaved={() => Promise.all([loadStudent(), loadReports()])}
                 student={student}
             />
         </div>

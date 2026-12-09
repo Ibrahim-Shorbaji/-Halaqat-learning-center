@@ -9,6 +9,7 @@ import com.qurancenter.quran_center.entity.HalqaScheduleSlot;
 import com.qurancenter.quran_center.entity.Sheikh;
 import com.qurancenter.quran_center.entity.User;
 import com.qurancenter.quran_center.enums.Role;
+import com.qurancenter.quran_center.enums.WeekDay;
 import com.qurancenter.quran_center.exception.BusinessException;
 import com.qurancenter.quran_center.exception.ResourceNotFoundException;
 import com.qurancenter.quran_center.repository.HalqaRepository;
@@ -21,9 +22,10 @@ import org.springframework.stereotype.Service;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -101,6 +103,7 @@ public class HalqaServiceImpl implements HalqaService {
                     .orElseThrow(() -> new ResourceNotFoundException("Sheikh not found with id: " + request.getSheikhId()));
             halqa.setSheikh(sheikh);
         }
+        if (request.getFocus() != null) halqa.setFocus(request.getFocus());
 
         halqaRepository.save(halqa);
         return mapToResponse(halqa);
@@ -115,22 +118,26 @@ public class HalqaServiceImpl implements HalqaService {
     }
 
     /**
-     * Converts incoming slots to entity slots: drops incomplete entries, keeps only
-     * one slot per day (the unique constraint would reject duplicates), and sorts
-     * them Saturday-first.
+     * Converts incoming slots to entity slots: drops incomplete entries, rejects a
+     * bad time range or a day given twice, and sorts them Saturday-first.
      */
     private List<HalqaScheduleSlot> toSlots(List<ScheduleSlotDto> slots) {
         if (slots == null) return new ArrayList<>();
 
-        return slots.stream()
-                .filter(s -> s.getDay() != null && s.getStartTime() != null && s.getEndTime()!=null)
-                .peek(this::validateSlot)
-                .collect(Collectors.toMap(
-                        ScheduleSlotDto::getDay,
-                        s -> s,
-                        (first, second) -> second,
-                        LinkedHashMap::new))
-                .values().stream()
+        List<ScheduleSlotDto> complete = slots.stream()
+                .filter(s -> s.getDay() != null && s.getStartTime() != null && s.getEndTime() != null)
+                .collect(Collectors.toList());
+
+        Set<WeekDay> seen = EnumSet.noneOf(WeekDay.class);
+        for (ScheduleSlotDto slot : complete) {
+            validateSlot(slot);
+            if (!seen.add(slot.getDay())) {
+                throw new BusinessException(
+                        slot.getDay().getShortLabel() + " is listed twice — a circle meets at most once a day");
+            }
+        }
+
+        return complete.stream()
                 .map(s -> HalqaScheduleSlot.builder()
                         .day(s.getDay())
                         .startTime(s.getStartTime())
@@ -167,10 +174,13 @@ public class HalqaServiceImpl implements HalqaService {
 
         return slots.stream()
                 .sorted(Comparator.comparing(HalqaScheduleSlot::getDay))
-                .map(s -> s.getDay().getShortLabel() + " "
-                        + TIME_FORMAT.format(s.getStartTime()) + " - "
-                        + TIME_FORMAT.format(s.getEndTime()))
+                .map(s -> s.getDay().getShortLabel() + " " + formatSlotTime(s))
                 .collect(Collectors.joining(", "));
+    }
+
+    /** "5:00 PM - 6:30 PM" — one slot's times, without the day. */
+    public static String formatSlotTime(HalqaScheduleSlot slot) {
+        return TIME_FORMAT.format(slot.getStartTime()) + " - " + TIME_FORMAT.format(slot.getEndTime());
     }
 
     private HalqaResponse mapToResponse(Halqa halqa) {

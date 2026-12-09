@@ -112,7 +112,9 @@ const StudentsPage = () => {
                     <EmptyState>
                         {query
                             ? `No students match “${searchParams.get('q')}”.`
-                            : 'No students yet.'}
+                            : students.length
+                                ? `No ${statusFilter.toLowerCase()} students.`
+                                : 'No students yet.'}
                     </EmptyState>
                 )}
             >

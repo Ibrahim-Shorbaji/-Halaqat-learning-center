@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 /**
- * Minimal form state, replacing antd's <Form>. Covers what our four forms need:
+ * Minimal form state, replacing the old form library. Covers what our four forms need:
  * controlled values, a synchronous validator, and server-side field errors.
  *
  *   const form = useForm({
@@ -28,11 +28,15 @@ const useForm = ({ initialValues = {}, validate }) => {
         setError(null)
     }, [])
 
-    const reset = useCallback((next = initialValues) => {
+    // Callers pass a fresh initialValues object every render (`blank()`), and their
+    // open-effects depend on `reset`. Pinning the first value keeps `reset` stable,
+    // otherwise each render resets the form and triggers the next render.
+    const initialRef = useRef(initialValues)
+    const reset = useCallback((next = initialRef.current) => {
         setValues(next)
         setErrors({})
         setError(null)
-    }, [initialValues])
+    }, [])
 
     const handleSubmit = (onValid) => async (event) => {
         event?.preventDefault()

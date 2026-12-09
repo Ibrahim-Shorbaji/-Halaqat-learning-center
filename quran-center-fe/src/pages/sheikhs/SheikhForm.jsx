@@ -2,10 +2,12 @@ import { useEffect } from 'react'
 import { createSheikh, updateSheikh } from '../../api/sheikhApi'
 import { useToast } from '../../store/toastContext'
 import useForm from '../../lib/useForm'
-import { Banner, Button, Field, Input, Modal } from '../../components/ui'
+import { RIWAYAH_OPTIONS, STANDING_OPTIONS } from '../../constants/sheikh'
+import { Banner, Button, Field, Input, Modal, Segmented, Select } from '../../components/ui'
 
 const blank = () => ({
     fullName: '', username: '', password: '', phone: '', email: '',
+    ijazah: '', standing: 'ACTIVE',
 })
 
 const SheikhForm = ({ open, onClose, onSuccess, sheikh }) => {
@@ -27,7 +29,14 @@ const SheikhForm = ({ open, onClose, onSuccess, sheikh }) => {
     useEffect(() => {
         if (!open) return
         reset(sheikh
-            ? { ...blank(), fullName: sheikh.fullName || '', phone: sheikh.phone || '', email: sheikh.email || '' }
+            ? {
+                ...blank(),
+                fullName: sheikh.fullName || '',
+                phone: sheikh.phone || '',
+                email: sheikh.email || '',
+                ijazah: sheikh.ijazah || '',
+                standing: sheikh.onLeave ? 'ON_LEAVE' : 'ACTIVE',
+            }
             : blank())
     }, [open, sheikh, reset])
 
@@ -36,7 +45,8 @@ const SheikhForm = ({ open, onClose, onSuccess, sheikh }) => {
             fullName: values.fullName.trim(),
             phone: values.phone.trim() || null,
             email: values.email.trim() || null,
-            ...(isEdit ? {} : {
+            ijazah: values.ijazah || null,
+            ...(isEdit ? { onLeave: values.standing === 'ON_LEAVE' } : {
                 username: values.username.trim(),
                 password: values.password,
             }),
@@ -63,7 +73,11 @@ const SheikhForm = ({ open, onClose, onSuccess, sheikh }) => {
             width={520}
             footer={
                 <>
-                    <span className="hh-count">They sign in with the username and password.</span>
+                    <span className="hh-count">
+                        {isEdit
+                            ? 'Username and password stay as they are.'
+                            : 'They sign in with the username and password.'}
+                    </span>
                     <div style={{ display: 'flex', gap: 9 }}>
                         <Button variant="secondary" onClick={onClose}>Cancel</Button>
                         <Button onClick={onSubmit} disabled={form.submitting}>
@@ -102,6 +116,24 @@ const SheikhForm = ({ open, onClose, onSuccess, sheikh }) => {
                 <Field label="Email">
                     <Input {...form.field('email')} type="email" placeholder="sheikh@center.com" />
                 </Field>
+
+                <Field label="Ijazah in" span={isEdit ? 1 : 2}>
+                    <Select
+                        {...form.field('ijazah')}
+                        options={RIWAYAH_OPTIONS}
+                        placeholder="Not recorded"
+                    />
+                </Field>
+
+                {isEdit && (
+                    <Field label="Standing">
+                        <Segmented
+                            options={STANDING_OPTIONS}
+                            value={form.values.standing}
+                            onChange={(standing) => form.setValue('standing', standing)}
+                        />
+                    </Field>
+                )}
 
                 {form.error && (
                     <div style={{ gridColumn: 'span 2' }}><Banner>{form.error}</Banner></div>
