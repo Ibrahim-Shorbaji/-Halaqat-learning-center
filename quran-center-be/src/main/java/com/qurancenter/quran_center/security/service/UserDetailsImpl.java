@@ -27,18 +27,19 @@ public class UserDetailsImpl implements UserDetails {
     @JsonIgnore
     private String password;
     private boolean active;
-
+    private String fullName;
 
 
     private Collection<? extends GrantedAuthority> authorities;
 
     public UserDetailsImpl(Long id, String userName, String password,boolean active,
-                           Collection<? extends GrantedAuthority> authorities) {
+                           Collection<? extends GrantedAuthority> authorities, String fullName) {
         this.id = id;
         this.userName = userName;
         this.password = password;
         this.active = active;
         this.authorities = authorities;
+        this.fullName = fullName;
     }
 
     public static UserDetailsImpl build(User user) {
@@ -50,7 +51,8 @@ public class UserDetailsImpl implements UserDetails {
                 user.getUsername(),
                 user.getPassword(),
                 user.isActive(),
-                Collections.singletonList(authority));
+                Collections.singletonList(authority),
+                user.getFullName());
     }
 
     @Override

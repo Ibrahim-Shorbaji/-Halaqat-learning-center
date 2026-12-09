@@ -1,31 +1,58 @@
 package com.qurancenter.quran_center.service;
 
+import com.qurancenter.quran_center.dto.ScheduleSlotDto;
 import com.qurancenter.quran_center.dto.request.CreateHalqaRequest;
 import com.qurancenter.quran_center.dto.request.UpdateHalqaRequest;
 import com.qurancenter.quran_center.dto.response.HalqaResponse;
 import com.qurancenter.quran_center.entity.Halqa;
+import com.qurancenter.quran_center.entity.HalqaScheduleSlot;
 import com.qurancenter.quran_center.entity.Sheikh;
+import com.qurancenter.quran_center.entity.User;
+import com.qurancenter.quran_center.enums.Role;
+import com.qurancenter.quran_center.exception.BusinessException;
 import com.qurancenter.quran_center.exception.ResourceNotFoundException;
 import com.qurancenter.quran_center.repository.HalqaRepository;
 import com.qurancenter.quran_center.repository.SheikhRepository;
+import com.qurancenter.quran_center.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class HalqaServiceImpl implements HalqaService {
 
+    private static final DateTimeFormatter TIME_FORMAT =
+            DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
+
     private final HalqaRepository halqaRepository;
     private final SheikhRepository sheikhRepository;
+    private final UserRepository userRepository;
 
     @Override
-    public List<HalqaResponse> getAllHalqas() {
-        return halqaRepository.findAll()
-                .stream()
+    public List<HalqaResponse> getHalqasForUser(String username) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + username));
+
+        List<Halqa> halqas;
+        if (user.getRole() == Role.SHEIKH) {
+            Sheikh sheikh = sheikhRepository.findByUserId(user.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Sheikh not found for user: " + username));
+            halqas = halqaRepository.findBySheikhId(sheikh.getId());
+        } else {
+            halqas = halqaRepository.findAll();
+        }
+
+        return halqas.stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -45,10 +72,11 @@ public class HalqaServiceImpl implements HalqaService {
 
         Halqa halqa = Halqa.builder()
                 .name(request.getName())
-                .schedule(request.getSchedule())
+                .schedule(toSlots(request.getSchedule()))
                 .maxStudents(request.getMaxStudents())
                 .sheikh(sheikh)
                 .active(true)
+                .focus(request.getFocus())
                 .build();
 
         halqaRepository.save(halqa);
@@ -62,7 +90,11 @@ public class HalqaServiceImpl implements HalqaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Halqa not found with id: " + id));
 
         if (request.getName() != null) halqa.setName(request.getName());
-        if (request.getSchedule() != null) halqa.setSchedule(request.getSchedule());
+        if (request.getSchedule() != null) {
+            // Mutate the managed collection in place rather than swapping the reference.
+            halqa.getSchedule().clear();
+            halqa.getSchedule().addAll(toSlots(request.getSchedule()));
+        }
         if (request.getMaxStudents() != null) halqa.setMaxStudents(request.getMaxStudents());
         if (request.getSheikhId() != null) {
             Sheikh sheikh = sheikhRepository.findById(request.getSheikhId())
@@ -82,17 +114,78 @@ public class HalqaServiceImpl implements HalqaService {
         halqaRepository.delete(halqa);
     }
 
+    /**
+     * Converts incoming slots to entity slots: drops incomplete entries, keeps only
+     * one slot per day (the unique constraint would reject duplicates), and sorts
+     * them Saturday-first.
+     */
+    private List<HalqaScheduleSlot> toSlots(List<ScheduleSlotDto> slots) {
+        if (slots == null) return new ArrayList<>();
+
+        return slots.stream()
+                .filter(s -> s.getDay() != null && s.getStartTime() != null && s.getEndTime()!=null)
+                .peek(this::validateSlot)
+                .collect(Collectors.toMap(
+                        ScheduleSlotDto::getDay,
+                        s -> s,
+                        (first, second) -> second,
+                        LinkedHashMap::new))
+                .values().stream()
+                .map(s -> HalqaScheduleSlot.builder()
+                        .day(s.getDay())
+                        .startTime(s.getStartTime())
+                        .endTime(s.getEndTime())
+                        .build())
+                .sorted(Comparator.comparing(HalqaScheduleSlot::getDay))
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private List<ScheduleSlotDto> toSlotDtos(List<HalqaScheduleSlot> slots) {
+        if (slots == null) return List.of();
+
+        return slots.stream()
+                .sorted(Comparator.comparing(HalqaScheduleSlot::getDay))
+                .map(s -> ScheduleSlotDto.builder()
+                        .day(s.getDay())
+                        .startTime(s.getStartTime())
+                        .endTime(s.getEndTime())
+                        .build())
+                .collect(Collectors.toList());
+    }
+
+    /** Rejects a slot whose end time is not after its start time. */
+    private void validateSlot(ScheduleSlotDto slot) {
+        if (!slot.getEndTime().isAfter(slot.getStartTime())) {
+            throw new BusinessException(
+                    slot.getDay().getShortLabel() + ": end time must be after start time");
+        }
+    }
+
+    /** "Sat 5:00 PM - 6:30 PM, Mon 12:00 PM - 3:00 PM" — null when nothing is scheduled. */
+    public static String formatSchedule(List<HalqaScheduleSlot> slots) {
+        if (slots == null || slots.isEmpty()) return null;
+
+        return slots.stream()
+                .sorted(Comparator.comparing(HalqaScheduleSlot::getDay))
+                .map(s -> s.getDay().getShortLabel() + " "
+                        + TIME_FORMAT.format(s.getStartTime()) + " - "
+                        + TIME_FORMAT.format(s.getEndTime()))
+                .collect(Collectors.joining(", "));
+    }
+
     private HalqaResponse mapToResponse(Halqa halqa) {
         return HalqaResponse.builder()
                 .id(halqa.getId())
                 .name(halqa.getName())
-                .schedule(halqa.getSchedule())
+                .schedule(toSlotDtos(halqa.getSchedule()))
+                .scheduleText(formatSchedule(halqa.getSchedule()))
                 .maxStudents(halqa.getMaxStudents())
                 .currentStudents(halqa.getStudents() != null ? halqa.getStudents().size() : 0)
                 .sheikhId(halqa.getSheikh() != null ? halqa.getSheikh().getId() : null)
                 .sheikhName(halqa.getSheikh() != null ? halqa.getSheikh().getUser().getFullName() : null)
                 .active(halqa.isActive())
                 .createdAt(halqa.getCreatedAt())
+                .focus(halqa.getFocus())
                 .build();
     }
 }

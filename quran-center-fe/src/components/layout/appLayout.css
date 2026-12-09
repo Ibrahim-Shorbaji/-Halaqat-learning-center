@@ -1,0 +1,199 @@
+/* App shell — dark fixed sidebar + sticky topbar (F1). */
+
+.hh-shell {
+    display: flex;
+    min-height: 100vh;
+    background: var(--hh-bg);
+}
+
+/* ── sidebar ───────────────────────────────────────── */
+.hh-sidebar {
+    width: var(--hh-sidebar-width);
+    flex: none;
+    background: var(--hh-green-900);
+    display: flex;
+    flex-direction: column;
+    padding: 20px 0;
+    position: relative;
+}
+
+.hh-brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 0 20px 22px;
+    position: relative;
+}
+
+.hh-brand-mark {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border-radius: var(--hh-radius);
+    background: #FBF8F1;
+    display: grid;
+    place-items: center;
+    padding: 3px;
+}
+
+.hh-brand-mark img { max-width: 100%; max-height: 100%; display: block }
+
+.hh-brand-name {
+    font: 600 15px var(--hh-font-sans);
+    color: var(--hh-bg);
+    letter-spacing: .2px;
+}
+
+.hh-brand-sub {
+    font: 400 10px var(--hh-font-sans);
+    color: var(--hh-green-muted);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.hh-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 12px;
+    position: relative;
+}
+
+.hh-nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border: none;
+    border-radius: var(--hh-radius);
+    background: none;
+    cursor: pointer;
+    text-align: left;
+    font: 400 13.5px var(--hh-font-sans);
+    color: var(--hh-green-nav);
+    white-space: nowrap;
+}
+
+.hh-nav-row:hover { color: var(--hh-gold-050) }
+
+.hh-nav-row.is-active {
+    background: var(--hh-green-700);
+    color: #fff;
+    font-weight: 500;
+    box-shadow: inset 3px 0 0 var(--hh-gold);
+}
+
+.hh-nav-badge {
+    font: 500 11px var(--hh-font-mono);
+    color: var(--hh-green-muted);
+}
+
+.hh-nav-row.is-active .hh-nav-badge { color: var(--hh-gold-100) }
+
+.hh-side-foot { margin-top: auto; padding: 16px 20px 0; position: relative }
+
+.hh-side-rule {
+    height: 1px;
+    background: rgba(233, 216, 166, .18);
+    margin-bottom: 14px;
+}
+
+.hh-side-user { display: flex; align-items: center; gap: 10px }
+
+.hh-side-avatar {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--hh-gold);
+    color: var(--hh-green-900);
+    display: grid;
+    place-items: center;
+    font: 600 12px var(--hh-font-sans);
+}
+
+.hh-side-identity { flex: 1; min-width: 0 }
+
+.hh-side-name {
+    font: 500 12.5px var(--hh-font-sans);
+    color: var(--hh-bg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hh-side-role {
+    font: 400 10.5px var(--hh-font-sans);
+    color: var(--hh-green-muted);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.hh-side-exit {
+    border: none;
+    background: none;
+    padding: 0;
+    font: 500 10.5px var(--hh-font-sans);
+    color: var(--hh-green-muted);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.hh-side-exit:hover { color: var(--hh-gold-050) }
+
+/* ── main column ───────────────────────────────────── */
+.hh-main { flex: 1; min-width: 0; display: flex; flex-direction: column }
+
+.hh-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 16px var(--hh-gutter);
+    background: var(--hh-panel);
+    border-bottom: 1px solid var(--hh-border);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+}
+
+.hh-topbar-titles { min-width: 0; display: flex; flex-direction: column; gap: 3px }
+
+.hh-crumb {
+    font: 400 10.5px/1.3 var(--hh-font-sans);
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--hh-gold);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hh-page-title {
+    font: 600 21px/1.25 var(--hh-font-serif);
+    color: var(--hh-text);
+}
+
+.hh-topbar-search {
+    width: 210px;
+    flex: none;
+    padding: 9px 12px;
+    border: 1px solid var(--hh-border);
+    border-radius: var(--hh-radius);
+    background: var(--hh-bg);
+    font: 400 12.5px var(--hh-font-sans);
+    color: var(--hh-text);
+}
+
+.hh-topbar-search:focus { outline: none; border-color: var(--hh-green-700) }
+
+/* Padding lives here while the pages are still the old AntD ones. The design's
+   profile and halqa-detail screens open with a full-bleed dark hero, so once
+   those land this moves into each page and `.hh-content` goes back to bare. */
+.hh-content {
+    flex: 1;
+    min-width: 0;
+    padding: 24px var(--hh-gutter) 32px;
+}

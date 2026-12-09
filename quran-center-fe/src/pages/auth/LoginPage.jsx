@@ -1,131 +1,102 @@
-import { Form, Input, Button, Card, Typography, Alert } from 'antd'
-import { UserOutlined, LockOutlined } from '@ant-design/icons'
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation, Navigate } from 'react-router-dom'
 import { useAuth } from '../../store/authStore.jsx'
 import { loginApi } from '../../api/authApi'
+import useForm from '../../lib/useForm'
+import { Banner, Button, Field, Input } from '../../components/ui'
+import { APP_NAME, CENTER_NAME } from '../../lib/brand'
 import logo from '../../assets/logo.png'
-
-const { Title, Text } = Typography
+import './loginPage.css'
 
 const LoginPage = () => {
-    const [loading, setLoading] = useState(false)
-    const [error, setError] = useState(null)
-    const { login } = useAuth()
+    const { login, isAuthenticated, user } = useAuth()
     const navigate = useNavigate()
+    const location = useLocation()
 
-    const onFinish = async (values) => {
-        setLoading(true)
-        setError(null)
-        try {
-            // Call Spring Boot login endpoint
-            const response = await loginApi({
-                username: values.username,
-                password: values.password,
-            })
+    const form = useForm({
+        initialValues: { username: '', password: '' },
+        validate: (v) => ({
+            username: !v.username.trim() ? 'Enter your username.' : null,
+            password: !v.password.trim() ? 'Enter your password.' : null,
+        }),
+    })
 
-            const { token, id, username, role } = response.data
+    // Where ProtectedRoute bounced them from, if anywhere
+    const from = location.state?.from?.pathname
 
-            // Save user info globally
-            login({ id, username, role }, token)
-
-            // Go to dashboard
-            navigate('/dashboard')
-
-        } catch (err) {
-            const data = err.response?.data
-            setError(data?.message || 'Invalid username or password. Please try again.')
-        } finally {
-            setLoading(false)
-        }
+    // Already signed in → no reason to show the form
+    if (isAuthenticated) {
+        return <Navigate to={from || (user?.role === 'STUDENT' ? '/portal' : '/dashboard')} replace />
     }
 
+    const onSubmit = form.handleSubmit(async (values) => {
+        const response = await loginApi({
+            username: values.username.trim(),
+            password: values.password,
+        })
+        const { token, id, username, role, fullName } = response.data
+        login({ id, username, role, fullName }, token)
+        navigate(from || (role === 'STUDENT' ? '/portal' : '/dashboard'), { replace: true })
+    })
+
     return (
-        <div style={{
-            minHeight: '100vh',
-            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-        }}>
-            <Card
-                style={{
-                    width: '100%',
-                    maxWidth: '420px',
-                    borderRadius: '16px',
-                    boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
-                }}
-            >
-                {/* Logo + Title */}
-                <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-                    <img
-                        src={logo}
-                        alt="Quran Center"
-                        style={{ width: '80px', marginBottom: '16px' }}
-                    />
-                    <Title level={3} style={{ margin: 0, color: '#1a1a2e' }}>
-                        Quran Center
-                    </Title>
-                    <Text type="secondary">Management System</Text>
+        <div className="hh-login">
+            <div className="hh-login-panel">
+                <div className="hh-pattern" />
+
+                <div className="hh-login-brand">
+                    <div className="hh-login-mark"><img src={logo} alt="" /></div>
+                    <div>
+                        <div className="hh-login-name">{APP_NAME}</div>
+                        <div className="hh-login-sub">{CENTER_NAME}</div>
+                    </div>
                 </div>
 
-                {/* Error message */}
-                {error && (
-                    <Alert
-                        message={error}
-                        type="error"
-                        showIcon
-                        style={{ marginBottom: '24px' }}
-                    />
-                )}
+                <div className="hh-login-quote">
+                    <div className="hh-arabic hh-login-arabic">خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ</div>
+                    <div className="hh-login-translation">
+                        “The best of you are those who learn the Qur’an and teach it.”
+                        <br />— Sahih al-Bukhari 5027
+                    </div>
+                </div>
 
-                {/* Login form */}
-                <Form
-                    name="login"
-                    onFinish={onFinish}
-                    layout="vertical"
-                    size="large"
-                >
-                    <Form.Item
-                        name="username"
-                        rules={[{ required: true, message: 'Please enter your username' }]}
-                    >
-                        <Input
-                            prefix={<UserOutlined style={{ color: '#bbb' }} />}
-                            placeholder="Username"
-                        />
-                    </Form.Item>
+                <div className="hh-login-tagline">Circle management for {CENTER_NAME}</div>
+            </div>
 
-                    <Form.Item
-                        name="password"
-                        rules={[{ required: true, message: 'Please enter your password' }]}
-                    >
-                        <Input.Password
-                            prefix={<LockOutlined style={{ color: '#bbb' }} />}
-                            placeholder="Password"
-                        />
-                    </Form.Item>
+            <div className="hh-login-form-side">
+                <form className="hh-login-form hh-enter" onSubmit={onSubmit} noValidate>
+                    <div className="hh-login-heading">Sign in</div>
+                    <div className="hh-login-lede">Sheikh and administrator access.</div>
 
-                    <Form.Item style={{ marginBottom: 0 }}>
-                        <Button
-                            type="primary"
-                            htmlType="submit"
-                            loading={loading}
-                            block
-                            style={{
-                                height: '48px',
-                                borderRadius: '8px',
-                                background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                                border: 'none',
-                                fontSize: '16px',
-                            }}
-                        >
-                            {loading ? 'Logging in...' : 'Login'}
+                    {form.error && <div style={{ marginTop: 18 }}><Banner>{form.error}</Banner></div>}
+
+                    <div className="hh-login-fields">
+                        <Field label="Username" error={form.errors.username}>
+                            <Input
+                                {...form.field('username')}
+                                autoComplete="username"
+                                placeholder="e.g. ibrahim"
+                            />
+                        </Field>
+
+                        <Field label="Password" error={form.errors.password}>
+                            <Input
+                                {...form.field('password')}
+                                type="password"
+                                autoComplete="current-password"
+                                placeholder="••••••"
+                            />
+                        </Field>
+
+                        <Button type="submit" size="lg" block disabled={form.submitting}>
+                            {form.submitting ? 'Signing in…' : 'Sign in'}
                         </Button>
-                    </Form.Item>
-                </Form>
-            </Card>
+                    </div>
+
+                    <div className="hh-login-note">
+                        Forgot your password? Ask the center administrator to reset it.
+                    </div>
+                </form>
+            </div>
         </div>
     )
 }
