@@ -39,7 +39,7 @@ public class StudentController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<StudentResponse> updateStudent(@PathVariable Long id,
-                                                         @RequestBody UpdateStudentRequest request) {
+                                                        @Valid @RequestBody UpdateStudentRequest request) {
         return ResponseEntity.ok(studentService.updateStudent(id, request));
     }
 

@@ -1,60 +1,63 @@
-// Halqa schedules are stored as a single string on the backend (e.g. "Sat, Mon, Wed - 8:00 AM").
-// These helpers keep every value the form produces in that exact shape.
+// The backend stores a halqa schedule as a list of { day, startTime, endTime }
+// slots, where `day` is the WeekDay enum name and the times are "HH:mm" (24h).
+// Every day carries its own times, e.g. Mon 12:00-15:00 and Sat 17:00-18:30.
+// These helpers translate between that shape and what the form/table display.
 
 export const DAY_OPTIONS = [
-    { value: 'Sat', label: 'Saturday' },
-    { value: 'Sun', label: 'Sunday' },
-    { value: 'Mon', label: 'Monday' },
-    { value: 'Tue', label: 'Tuesday' },
-    { value: 'Wed', label: 'Wednesday' },
-    { value: 'Thu', label: 'Thursday' },
-    { value: 'Fri', label: 'Friday' },
+    { value: 'SATURDAY', label: 'Saturday', short: 'Sat' },
+    { value: 'SUNDAY', label: 'Sunday', short: 'Sun' },
+    { value: 'MONDAY', label: 'Monday', short: 'Mon' },
+    { value: 'TUESDAY', label: 'Tuesday', short: 'Tue' },
+    { value: 'WEDNESDAY', label: 'Wednesday', short: 'Wed' },
+    { value: 'THURSDAY', label: 'Thursday', short: 'Thu' },
+    { value: 'FRIDAY', label: 'Friday', short: 'Fri' },
 ]
 
 const DAY_ORDER = DAY_OPTIONS.map(d => d.value)
 
-const SEPARATOR = ' - '
+export const sortDays = (days) =>
+    [...(days || [])].sort((a, b) => DAY_ORDER.indexOf(a) - DAY_ORDER.indexOf(b))
 
-// 6:00 AM -> 9:00 PM in 30 minute steps
+export const dayShortLabel = (day) =>
+    DAY_OPTIONS.find(d => d.value === day)?.short || day
+
+// "17:30" -> "5:30 PM"
+export const formatTime = (time) => {
+    if (!time) return ''
+    const [hourStr, minute] = time.split(':')
+    const hour24 = Number(hourStr)
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12
+    const period = hour24 < 12 ? 'AM' : 'PM'
+    return `${hour12}:${minute} ${period}`
+}
+
+// 6:00 AM -> 10:00 PM in 30 minute steps, values in "HH:mm"
 export const TIME_OPTIONS = (() => {
     const options = []
-    for (let minutes = 6 * 60; minutes <= 21 * 60; minutes += 30) {
-        const hour24 = Math.floor(minutes / 60)
-        const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12
-        const minute = String(minutes % 60).padStart(2, '0')
-        const period = hour24 < 12 ? 'AM' : 'PM'
-        const label = `${hour12}:${minute} ${period}`
-        options.push({ value: label, label })
+    for (let minutes = 6 * 60; minutes <= 22 * 60; minutes += 30) {
+        const value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+        options.push({ value, label: formatTime(value) })
     }
     return options
 })()
 
-// ['Mon', 'Sat'] + '8:00 AM' -> 'Sat, Mon - 8:00 AM'
-export const buildSchedule = (days, time) => {
-    const sortedDays = [...(days || [])].sort(
-        (a, b) => DAY_ORDER.indexOf(a) - DAY_ORDER.indexOf(b)
-    )
-    if (!sortedDays.length) return time || null
-    if (!time) return sortedDays.join(', ')
-    return `${sortedDays.join(', ')}${SEPARATOR}${time}`
+// [{ day: 'SATURDAY', startTime: '17:00', endTime: '18:30' }] -> "Sat 5:00 PM - 6:30 PM"
+// The backend already sends this as `scheduleText`; this is the fallback for
+// responses that only carry the raw slots.
+export const formatSchedule = (slots) => {
+    if (!slots?.length) return ''
+    return slots
+        .map(slot => `${dayShortLabel(slot.day)} ${formatTime(slot.startTime)} - ${formatTime(slot.endTime)}`)
+        .join(', ')
 }
 
-// 'Sat, Mon - 8:00 AM' -> { days: ['Sat', 'Mon'], time: '8:00 AM' }
-// Values that predate the dropdown may not match, so anything unrecognised is dropped
-// rather than shown as a broken selection.
-export const parseSchedule = (schedule) => {
-    if (!schedule) return { days: [], time: undefined }
+// JS getDay() is Sunday-first; the backend enum is named by day.
+const JS_DAY_TO_ENUM = [
+    'SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY',
+]
 
-    const [daysPart, timePart] = schedule.split(SEPARATOR)
+export const todayDay = () => JS_DAY_TO_ENUM[new Date().getDay()]
 
-    const days = daysPart
-        .split(',')
-        .map(day => day.trim())
-        .filter(day => DAY_ORDER.includes(day))
-
-    const time = TIME_OPTIONS.some(option => option.value === timePart?.trim())
-        ? timePart.trim()
-        : undefined
-
-    return { days, time }
-}
+/** The slot a halqa meets in today, or undefined if it doesn't meet today. */
+export const slotToday = (slots) =>
+    (slots || []).find(slot => slot.day === todayDay())

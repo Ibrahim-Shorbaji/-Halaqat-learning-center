@@ -1,16 +1,32 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Tag, Card, Descriptions, Space, message } from 'antd'
-import { ArrowLeftOutlined, UserOutlined, TeamOutlined } from '@ant-design/icons'
 import { useParams, useNavigate } from 'react-router-dom'
 import { getHalqaById } from '../../api/halqaApi'
 import { getStudentsByHalqa } from '../../api/studentApi'
+import { formatSchedule } from '../../constants/halqaSchedule'
+import { focusLabel } from '../../constants/halqa'
+import { usePageMeta } from '../../store/pageMetaContext'
+import { useToast } from '../../store/toastContext'
+import { gradeTone } from '../../lib/format'
+import {
+    Avatar, Button, DataTable, EmptyState, PageHero,
+} from '../../components/ui'
+
+const average = (rows, pick) => {
+    const values = rows.map(pick).filter((v) => v != null)
+    if (!values.length) return null
+    return values.reduce((a, b) => a + b, 0) / values.length
+}
 
 const HalqaDetailPage = () => {
     const { id } = useParams()
     const navigate = useNavigate()
+    const toast = useToast()
+
     const [halqa, setHalqa] = useState(null)
     const [students, setStudents] = useState([])
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
+
+    usePageMeta({ crumb: 'Circle', title: halqa?.name })
 
     useEffect(() => {
         const fetchData = async () => {
@@ -18,12 +34,12 @@ const HalqaDetailPage = () => {
             try {
                 const [halqaRes, studentsRes] = await Promise.all([
                     getHalqaById(id),
-                    getStudentsByHalqa(id)
+                    getStudentsByHalqa(id),
                 ])
                 setHalqa(halqaRes.data)
                 setStudents(studentsRes.data)
-            } catch (error) {
-                message.error('Failed to load halqa details')
+            } catch {
+                toast('Could not load this halqa')
             } finally {
                 setLoading(false)
             }
@@ -31,136 +47,102 @@ const HalqaDetailPage = () => {
         fetchData()
     }, [id])
 
-    const statusColors = {
-        ACTIVE: 'green',
-        INACTIVE: 'red',
-        SUSPENDED: 'orange'
-    }
+    const schedule = halqa?.scheduleText || formatSchedule(halqa?.schedule) || 'Schedule to be set'
+    const meta = [halqa?.sheikhName || 'Unassigned', schedule, focusLabel(halqa?.focus)]
+        .filter((part) => part && part !== '—')
+        .join(' · ')
+
+    // Until B6 lands these are computed from the roster the page already has.
+    const avgGrade = average(students, (s) => s.averageGrade)
+    const avgRate = average(students, (s) => s.attendanceRate)
 
     const columns = [
-        {
-            title: '#',
-            dataIndex: 'id',
-            key: 'id',
-            width: 60,
-        },
-        {
-            title: 'Full Name',
-            dataIndex: 'fullName',
-            key: 'fullName',
-            render: (name, record) => (
-                <a
-                    onClick={() => navigate(`/students/${record.id}`)}
-                    style={{ fontWeight: 'bold', cursor: 'pointer' }}
-                >
-                    {name}
-                </a>
-            )
-        },
-        {
-            title: 'Phone',
-            dataIndex: 'phone',
-            key: 'phone',
-            render: (phone) => phone || '—'
-        },
-        {
-            title: 'Age',
-            dataIndex: 'age',
-            key: 'age',
-            render: (age) => age || '—'
-        },
-        {
-            title: 'Guardian',
-            dataIndex: 'guardianName',
-            key: 'guardianName',
-            render: (name) => name || '—'
-        },
-        {
-            title: 'Status',
-            dataIndex: 'enrollmentStatus',
-            key: 'enrollmentStatus',
-            render: (status) => (
-                <Tag color={statusColors[status]}>{status}</Tag>
-            )
-        },
-        {
-            title: 'Actions',
-            key: 'actions',
-            render: (_, record) => (
-                <Button
-                    type="primary"
-                    size="small"
-                    icon={<UserOutlined />}
-                    onClick={() => navigate(`/students/${record.id}`)}
-                >
-                    View Profile
-                </Button>
-            )
-        }
+        { key: 'student', label: 'Student', width: '1.6fr' },
+        { key: 'juz', label: 'Juz', width: '64px' },
+        { key: 'avg', label: 'Avg', width: '58px' },
+        { key: 'rate', label: 'Attendance', width: '92px' },
+        { key: 'action', label: '', width: '96px' },
     ]
 
     return (
-        <div>
-            {/* Back button + title */}
-            <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginBottom: '24px'
-            }}>
-                <Button
-                    icon={<ArrowLeftOutlined />}
-                    onClick={() => navigate('/halqas')}
-                >
-                    Back to Halqas
-                </Button>
-                <div>
-                    <h2 style={{ margin: 0 }}>{halqa?.name}</h2>
-                    <p style={{ margin: 0, color: '#888' }}>Halqa Details</p>
-                </div>
-            </div>
-
-            {/* Halqa info card */}
-            <Card style={{ marginBottom: '24px' }}>
-                <Descriptions column={3}>
-                    <Descriptions.Item label="Sheikh">
-                        {halqa?.sheikhName || '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Schedule">
-                        {halqa?.schedule || '—'}
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Capacity">
-                        <Tag icon={<TeamOutlined />} color="blue">
-                            {halqa?.currentStudents} / {halqa?.maxStudents || '∞'} Students
-                        </Tag>
-                    </Descriptions.Item>
-                    <Descriptions.Item label="Status">
-                        <Tag color={halqa?.active ? 'green' : 'red'}>
-                            {halqa?.active ? 'Active' : 'Inactive'}
-                        </Tag>
-                    </Descriptions.Item>
-                </Descriptions>
-            </Card>
-
-            {/* Students table */}
-            <Card
-                title={
-                    <Space>
-                        <TeamOutlined />
-                        <span>Students in this Halqa</span>
-                        <Tag color="blue">{students.length} students</Tag>
-                    </Space>
+        <div className="hh-enter">
+            <PageHero
+                back={{ label: 'Halqas', onClick: () => navigate('/halqas') }}
+                title={halqa?.name || '—'}
+                meta={meta}
+                actions={
+                    <Button variant="gold" onClick={() => navigate('/attendance')}>
+                        Take attendance
+                    </Button>
                 }
-            >
-                <Table
+                stats={[
+                    {
+                        label: 'Enrolled',
+                        value: `${students.length} / ${halqa?.maxStudents ?? '∞'}`,
+                    },
+                    {
+                        label: 'Avg grade',
+                        value: avgGrade != null ? avgGrade.toFixed(1) : '—',
+                    },
+                    {
+                        label: 'Avg attendance',
+                        value: avgRate != null ? `${Math.round(avgRate)}%` : '—',
+                    },
+                ]}
+            />
+
+            <div className="hh-after-hero">
+                <DataTable
                     columns={columns}
-                    dataSource={students}
-                    rowKey="id"
-                    loading={loading}
-                    pagination={{ pageSize: 10 }}
-                    locale={{ emptyText: 'No students in this halqa yet' }}
-                />
-            </Card>
+                    empty={!loading && students.length === 0 && (
+                        <EmptyState>No students in this circle yet.</EmptyState>
+                    )}
+                >
+                    {loading
+                        ? <EmptyState>Loading…</EmptyState>
+                        : students.map((student) => (
+                            <DataTable.Row key={student.id}>
+                                <div
+                                    className="hh-person"
+                                    style={{ cursor: 'pointer' }}
+                                    onClick={() => navigate(`/students/${student.id}`)}
+                                >
+                                    <Avatar name={student.fullName} />
+                                    <div className="hh-person-text">
+                                        <div className="hh-person-name">{student.fullName}</div>
+                                    </div>
+                                </div>
+
+                                <div className="hh-cell-mono">{student.juzMemorized?.length || 0}</div>
+
+                                <div
+                                    className="hh-cell-mono"
+                                    style={{ color: gradeTone(student.averageGrade) }}
+                                >
+                                    {student.averageGrade != null
+                                        ? student.averageGrade.toFixed(1)
+                                        : '—'}
+                                </div>
+
+                                <div className="hh-cell-muted">
+                                    {student.attendanceRate != null
+                                        ? `${Math.round(student.attendanceRate)}%`
+                                        : '—'}
+                                </div>
+
+                                <div>
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => navigate(`/students/${student.id}`)}
+                                    >
+                                        Tasmee
+                                    </Button>
+                                </div>
+                            </DataTable.Row>
+                        ))}
+                </DataTable>
+            </div>
         </div>
     )
 }

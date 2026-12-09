@@ -62,7 +62,8 @@ public class AuthServiceImpl implements AuthService {
                 jwt,
                 userDetails.getId(),
                 userDetails.getUsername(),
-                role
+                role,
+                userDetails.getFullName()
         );
     }
 

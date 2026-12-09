@@ -1,130 +1,203 @@
 import { useEffect, useState } from 'react'
-import { Modal, Form, Input, InputNumber, Select, Button, message } from 'antd'
 import { createHalqa, updateHalqa } from '../../api/halqaApi'
 import { getAllSheikhs } from '../../api/sheikhApi'
-import { DAY_OPTIONS, TIME_OPTIONS, buildSchedule, parseSchedule } from '../../constants/halqaSchedule'
+import { useToast } from '../../store/toastContext'
+import useForm from '../../lib/useForm'
+import { DAY_OPTIONS, TIME_OPTIONS, sortDays } from '../../constants/halqaSchedule'
+import { DEFAULT_FOCUS, FOCUS_OPTIONS } from '../../constants/halqa'
+import {
+    Banner, Button, Field, Input, Modal, Segmented, Select,
+} from '../../components/ui'
+
+const blank = () => ({
+    name: '',
+    sheikhId: '',
+    focus: DEFAULT_FOCUS,
+    maxStudents: '16',
+    // One row per meeting day: { day, startTime, endTime }
+    slots: [{ day: 'SATURDAY', startTime: '16:30', endTime: '18:00' }],
+})
 
 const HalqaForm = ({ open, onClose, onSuccess, halqa }) => {
-    const [form] = Form.useForm()
     const [sheikhs, setSheikhs] = useState([])
     const isEdit = !!halqa
+    const toast = useToast()
 
-    // Load sheikhs for the dropdown
-    useEffect(() => {
-        const fetchSheikhs = async () => {
-            try {
-                const response = await getAllSheikhs()
-                setSheikhs(response.data)
-            } catch {
-                message.error('Failed to load sheikhs')
+    const form = useForm({
+        initialValues: blank(),
+        validate: (v) => {
+            const days = v.slots.map((s) => s.day)
+            const duplicate = days.find((day, i) => days.indexOf(day) !== i)
+            const capacity = parseInt(v.maxStudents, 10)
+            const dupLabel = DAY_OPTIONS.find((d) => d.value === duplicate)?.label
+
+            return {
+                name: !v.name.trim() ? 'Give the halqa a name.' : null,
+                sheikhId: !v.sheikhId ? 'Choose a sheikh.' : null,
+                maxStudents: Number.isNaN(capacity) || capacity < 1 || capacity > 60
+                    ? 'Capacity must be between 1 and 60.'
+                    : null,
+                slots: !v.slots.length
+                    ? 'Add at least one meeting day.'
+                    : duplicate
+                        ? `${dupLabel} is listed twice — one row per day.`
+                        : v.slots.some((s) => s.endTime <= s.startTime)
+                            ? 'Each end time must be after its start time.'
+                            : null,
             }
-        }
-        fetchSheikhs()
+        },
+    })
+
+    const { reset, values, setValue } = form
+
+    useEffect(() => {
+        getAllSheikhs()
+            .then((res) => setSheikhs(res.data))
+            .catch(() => toast('Could not load sheikhs'))
     }, [])
 
-    // Fill form when editing
     useEffect(() => {
-        if (halqa) {
-            const { days, time } = parseSchedule(halqa.schedule)
-            form.setFieldsValue({
-                name: halqa.name,
-                scheduleDays: days,
-                scheduleTime: time,
-                maxStudents: halqa.maxStudents,
-                sheikhId: halqa.sheikhId,
-            })
-        } else {
-            form.resetFields()
-        }
-    }, [halqa, form])
+        if (!open) return
+        reset(halqa
+            ? {
+                name: halqa.name || '',
+                sheikhId: halqa.sheikhId ? String(halqa.sheikhId) : '',
+                focus: halqa.focus || DEFAULT_FOCUS,
+                maxStudents: halqa.maxStudents != null ? String(halqa.maxStudents) : '',
+                slots: (halqa.schedule || []).map((s) => ({ ...s })),
+            }
+            : blank())
+    }, [open, halqa, reset])
 
-    const onFinish = async ({ scheduleDays, scheduleTime, ...values }) => {
-        const payload = { ...values, schedule: buildSchedule(scheduleDays, scheduleTime) }
-        try {
-            if (isEdit) {
-                await updateHalqa(halqa.id, payload)
-                message.success('Halqa updated successfully')
-            } else {
-                await createHalqa(payload)
-                message.success('Halqa created successfully')
-            }
-            form.resetFields()
-            onSuccess()
-        } catch (error) {
-            const data = error.response?.data
-            if (data?.fields) {
-                const fieldErrors = Object.entries(data.fields).map(([name, message]) => ({
-                    // the schedule string is built from two form fields
-                    name: name === 'schedule' ? 'scheduleDays' : name,
-                    errors: [message]
-                }))
-                form.setFields(fieldErrors)
-            } else {
-                message.error(data?.message || 'Something went wrong')
-            }
-        }
+    const setSlot = (index, key, value) => setValue(
+        'slots',
+        values.slots.map((slot, i) => (i === index ? { ...slot, [key]: value } : slot)),
+    )
+
+    const addSlot = () => {
+        const used = values.slots.map((s) => s.day)
+        const next = DAY_OPTIONS.find((d) => !used.includes(d.value))
+        if (!next) return
+        setValue('slots', [
+            ...values.slots,
+            { day: next.value, startTime: '16:30', endTime: '18:00' },
+        ])
     }
+
+    const removeSlot = (index) =>
+        setValue('slots', values.slots.filter((_, i) => i !== index))
+
+    const onSubmit = form.handleSubmit(async (v) => {
+        const payload = {
+            name: v.name.trim(),
+            sheikhId: Number(v.sheikhId),
+            focus: v.focus,
+            maxStudents: parseInt(v.maxStudents, 10),
+            schedule: sortDays(v.slots.map((s) => s.day))
+                .map((day) => v.slots.find((s) => s.day === day)),
+        }
+
+        if (isEdit) {
+            await updateHalqa(halqa.id, payload)
+            toast(`${payload.name} updated`)
+        } else {
+            await createHalqa(payload)
+            toast(`${payload.name} created · assign students next`)
+        }
+        onSuccess()
+    })
 
     return (
         <Modal
-            title={isEdit ? 'Edit Halqa' : 'Add New Halqa'}
             open={open}
-            onCancel={() => { form.resetFields(); onClose() }}
-            footer={null}
-            width={500}
+            onClose={onClose}
+            title={isEdit ? 'Edit halqa' : 'Add halqa'}
+            sub="Creates a circle you can then assign students to."
+            width={560}
+            footer={
+                <>
+                    <span className="hh-count">One row per day the circle meets.</span>
+                    <div style={{ display: 'flex', gap: 9 }}>
+                        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+                        <Button onClick={onSubmit} disabled={form.submitting}>
+                            {form.submitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create halqa'}
+                        </Button>
+                    </div>
+                </>
+            }
         >
-            <Form form={form} layout="vertical" onFinish={onFinish} style={{ marginTop: '16px' }}>
-                <Form.Item
-                    label="Halqa Name"
-                    name="name"
-                    rules={[{ required: true, message: 'Please enter halqa name' }]}
-                >
-                    <Input placeholder="e.g. Halqa Fajr" />
-                </Form.Item>
+            <form onSubmit={onSubmit} noValidate className="hh-form-grid">
+                <Field label="Halqa name" error={form.errors.name} span={2}>
+                    <Input {...form.field('name')} placeholder="An-Nur" />
+                </Field>
 
-                <Form.Item
-                    label="Sheikh"
-                    name="sheikhId"
-                    rules={[{ required: true, message: 'Please select a sheikh' }]}
-                >
+                <Field label="Sheikh" error={form.errors.sheikhId}>
                     <Select
+                        {...form.field('sheikhId')}
                         placeholder="Select a sheikh"
-                        options={sheikhs.map(s => ({
-                            value: s.id,
-                            label: s.fullName
-                        }))}
+                        options={sheikhs.map((s) => ({ value: String(s.id), label: s.fullName }))}
                     />
-                </Form.Item>
+                </Field>
 
-                <Form.Item label="Days" name="scheduleDays">
-                    <Select
-                        mode="multiple"
-                        allowClear
-                        placeholder="Select days"
-                        options={DAY_OPTIONS}
+                <Field label="Capacity" error={form.errors.maxStudents}>
+                    <Input {...form.field('maxStudents')} mono inputMode="numeric" placeholder="16" />
+                </Field>
+
+                <Field label="Focus">
+                    <Segmented
+                        options={FOCUS_OPTIONS}
+                        value={values.focus}
+                        onChange={(focus) => setValue('focus', focus)}
                     />
-                </Form.Item>
+                </Field>
 
-                <Form.Item label="Time" name="scheduleTime">
-                    <Select
-                        allowClear
-                        showSearch
-                        placeholder="Select a time"
-                        options={TIME_OPTIONS}
-                    />
-                </Form.Item>
+                <div style={{ gridColumn: 'span 2' }}>
+                    <Field label="Meeting days" error={form.errors.slots}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {values.slots.map((slot, index) => (
+                                <div key={index} className="hh-slot-row">
+                                    <Select
+                                        value={slot.day}
+                                        onChange={(e) => setSlot(index, 'day', e.target.value)}
+                                        options={DAY_OPTIONS.map(({ value, label }) => ({ value, label }))}
+                                    />
+                                    <Select
+                                        value={slot.startTime}
+                                        onChange={(e) => setSlot(index, 'startTime', e.target.value)}
+                                        options={TIME_OPTIONS}
+                                        invalid={slot.endTime <= slot.startTime}
+                                    />
+                                    <span className="hh-slot-dash">–</span>
+                                    <Select
+                                        value={slot.endTime}
+                                        onChange={(e) => setSlot(index, 'endTime', e.target.value)}
+                                        options={TIME_OPTIONS}
+                                        invalid={slot.endTime <= slot.startTime}
+                                    />
+                                    <button
+                                        type="button"
+                                        className="hh-slot-remove"
+                                        onClick={() => removeSlot(index)}
+                                        aria-label="Remove this day"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                            ))}
 
-                <Form.Item label="Max Students" name="maxStudents">
-                    <InputNumber min={1} max={100} style={{ width: '100%' }} placeholder="e.g. 15" />
-                </Form.Item>
+                            {values.slots.length < DAY_OPTIONS.length && (
+                                <button type="button" className="hh-slot-add" onClick={addSlot}>
+                                    {values.slots.length ? 'Add another day' : 'Add a day'}
+                                </button>
+                            )}
+                        </div>
+                    </Field>
+                </div>
 
-                <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
-                    <Button onClick={onClose} style={{ marginRight: '8px' }}>Cancel</Button>
-                    <Button type="primary" htmlType="submit">
-                        {isEdit ? 'Save Changes' : 'Add Halqa'}
-                    </Button>
-                </Form.Item>
-            </Form>
+                {form.error && (
+                    <div style={{ gridColumn: 'span 2' }}><Banner>{form.error}</Banner></div>
+                )}
+            </form>
         </Modal>
     )
 }

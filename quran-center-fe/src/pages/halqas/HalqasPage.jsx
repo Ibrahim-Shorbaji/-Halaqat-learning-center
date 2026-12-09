@@ -1,27 +1,41 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Table, Button, Space, Popconfirm, message, Tag } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined } from '@ant-design/icons'
+import { useState, useEffect, useMemo } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getAllHalqas, deleteHalqa } from '../../api/halqaApi'
 import { useAuth } from '../../store/authStore.jsx'
+import { useToast } from '../../store/toastContext'
+import { formatSchedule, formatTime, slotToday } from '../../constants/halqaSchedule'
+import { focusLabel } from '../../constants/halqa'
+import useSavedRolls from '../../lib/useSavedRolls'
+import {
+    Button, EmptyState, Modal, Pill, ProgressBar,
+} from '../../components/ui'
 import HalqaForm from './HalqaForm'
+import './halqasPage.css'
 
 const HalqasPage = () => {
     const [halqas, setHalqas] = useState([])
-    const [loading, setLoading] = useState(false)
-    const [modalOpen, setModalOpen] = useState(false)
-    const [selectedHalqa, setSelectedHalqa] = useState(null)
+    const [loading, setLoading] = useState(true)
+    const [formOpen, setFormOpen] = useState(false)
+    const [editing, setEditing] = useState(null)
+    const [pendingDelete, setPendingDelete] = useState(null)
+
     const navigate = useNavigate()
+    const [searchParams, setSearchParams] = useSearchParams()
     const { user } = useAuth()
-    const isSheikh = user?.role === 'SHEIKH'
+    const toast = useToast()
+
+    const savedRolls = useSavedRolls(halqas)
+
+    const canManage = user?.role === 'ADMIN'
+    const sheikhFilter = searchParams.get('sheikh')
 
     const fetchHalqas = async () => {
         setLoading(true)
         try {
             const response = await getAllHalqas()
             setHalqas(response.data)
-        } catch (error) {
-            message.error('Failed to load halqas')
+        } catch {
+            toast('Could not load halqas')
         } finally {
             setLoading(false)
         }
@@ -29,143 +43,166 @@ const HalqasPage = () => {
 
     useEffect(() => { fetchHalqas() }, [])
 
-    const handleEdit = (halqa) => {
-        setSelectedHalqa(halqa)
-        setModalOpen(true)
-    }
+    // The sheikhs page links here with ?sheikh=<name> to narrow the grid.
+    const visible = useMemo(
+        () => (sheikhFilter
+            ? halqas.filter((h) => h.sheikhName === sheikhFilter)
+            : halqas),
+        [halqas, sheikhFilter],
+    )
 
-    const handleAdd = () => {
-        setSelectedHalqa(null)
-        setModalOpen(true)
-    }
-
-    const handleDelete = async (id) => {
+    const handleDelete = async () => {
+        const halqa = pendingDelete
+        setPendingDelete(null)
         try {
-            await deleteHalqa(id)
-            message.success('Halqa deleted successfully')
+            await deleteHalqa(halqa.id)
+            toast(`${halqa.name} deleted`)
             fetchHalqas()
         } catch (error) {
-            message.error('Failed to delete halqa')
+            toast(error.response?.data?.message || 'Could not delete halqa')
         }
     }
 
-    const columns = [
-        {
-            title: '#',
-            dataIndex: 'id',
-            key: 'id',
-            width: 60,
-        },
-        {
-            title: 'Halqa Name',
-            dataIndex: 'name',
-            key: 'name',
-            render: (name, record) => (
-                <a
-
-                    onClick={() => navigate(`/halqas/${record.id}`)}
-                    style={{ fontWeight: 'bold', cursor: 'pointer' }}
-                >
-                    {name}
-                </a>
-            )
-        },
-        {
-            title: 'Sheikh',
-            dataIndex: 'sheikhName',
-            key: 'sheikhName',
-            render: (name) => name || '—'
-        },
-        {
-            title: 'Schedule',
-            dataIndex: 'schedule',
-            key: 'schedule',
-            render: (schedule) => schedule || '—'
-        },
-        {
-            title: 'Students',
-            key: 'students',
-            render: (_, record) => (
-                <Tag icon={<TeamOutlined />} color="blue">
-                    {record.currentStudents} / {record.maxStudents || '∞'}
-                </Tag>
-            )
-        },
-        {
-            title: 'Status',
-            dataIndex: 'active',
-            key: 'active',
-            render: (active) => (
-                <Tag color={active ? 'green' : 'red'}>
-                    {active ? 'Active' : 'Inactive'}
-                </Tag>
-            )
-        },
-        ...(isSheikh ? [] : [{
-            title: 'Actions',
-            key: 'actions',
-            render: (_, record) => (
-                <Space>
-                    <Button
-                        type="primary"
-                        icon={<EditOutlined />}
-                        size="small"
-                        onClick={() => handleEdit(record)}
-                    >
-                        Edit
-                    </Button>
-                    <Popconfirm
-                        title="Delete Halqa"
-                        description="Are you sure? This will affect assigned students."
-                        onConfirm={() => handleDelete(record.id)}
-                        okText="Yes"
-                        cancelText="No"
-                        okButtonProps={{ danger: true }}
-                    >
-                        <Button danger icon={<DeleteOutlined />} size="small">
-                            Delete
-                        </Button>
-                    </Popconfirm>
-                </Space>
-            ),
-        }]),
-    ]
-
     return (
-        <div>
-            <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '24px'
-            }}>
-                <div>
-                    <h2 style={{ margin: 0 }}>Halqas</h2>
-                    <p style={{ margin: 0, color: '#888' }}>
-                        {isSheikh ? 'Your Quran circles' : 'Manage all Quran circles'}
-                    </p>
+        <div className="hh-enter">
+            <div className="hh-toolbar">
+                <div className="hh-toolbar-group">
+                    {sheikhFilter && (
+                        <button
+                            type="button"
+                            className="hh-chip is-active"
+                            onClick={() => setSearchParams({})}
+                        >
+                            {sheikhFilter} · clear filter ✕
+                        </button>
+                    )}
                 </div>
-                {!isSheikh && (
-                    <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd} size="large">
-                        Add Halqa
-                    </Button>
-                )}
+
+                <div className="hh-toolbar-group">
+                    <span className="hh-count">
+                        {visible.length} {visible.length === 1 ? 'circle' : 'circles'}
+                    </span>
+                    {canManage && (
+                        <Button onClick={() => { setEditing(null); setFormOpen(true) }}>
+                            Add halqa
+                        </Button>
+                    )}
+                </div>
             </div>
 
-            <Table
-                columns={columns}
-                dataSource={halqas}
-                rowKey="id"
-                loading={loading}
-                pagination={{ pageSize: 10 }}
-            />
+            {loading && <EmptyState>Loading…</EmptyState>}
+
+            {!loading && visible.length === 0 && (
+                <EmptyState>
+                    {sheikhFilter
+                        ? `${sheikhFilter} has no circles assigned.`
+                        : 'No halqas yet.'}
+                </EmptyState>
+            )}
+
+            <div className="hh-halqa-grid">
+                {visible.map((halqa) => {
+                    const today = slotToday(halqa.schedule)
+                    const enrolled = halqa.currentStudents ?? 0
+                    const capacity = halqa.maxStudents
+                    const full = capacity && enrolled >= capacity
+
+                    return (
+                        <div key={halqa.id} className="hh-halqa-card">
+                            <div className="hh-halqa-head">
+                                <div>
+                                    <div className="hh-halqa-name">{halqa.name}</div>
+                                    <div className="hh-halqa-sheikh">
+                                        {halqa.sheikhName || 'Unassigned'}
+                                        {halqa.focus ? ` · ${focusLabel(halqa.focus)}` : ''}
+                                    </div>
+                                </div>
+                                {today && savedRolls.has(halqa.id) ? (
+                                    <Pill tone="green">Roll saved</Pill>
+                                ) : (
+                                    <Pill tone={today ? 'gold' : 'neutral'}>
+                                        {today ? `Today ${formatTime(today.startTime)}` : 'Scheduled'}
+                                    </Pill>
+                                )}
+                            </div>
+
+                            <div className="hh-halqa-schedule">
+                                {halqa.scheduleText
+                                    || formatSchedule(halqa.schedule)
+                                    || 'Schedule to be set'}
+                            </div>
+
+                            <div>
+                                <div className="hh-halqa-meter">
+                                    <span>Enrolment</span>
+                                    <span>{enrolled} / {capacity ?? '∞'}</span>
+                                </div>
+                                <ProgressBar
+                                    percent={capacity ? (enrolled / capacity) * 100 : 0}
+                                    color={full ? 'var(--hh-gold)' : 'var(--hh-green-700)'}
+                                />
+                            </div>
+
+                            <div className="hh-halqa-actions">
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => navigate(`/halqas/${halqa.id}`)}
+                                >
+                                    View circle
+                                </Button>
+                                {canManage && (
+                                    <>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() => { setEditing(halqa); setFormOpen(true) }}
+                                        >
+                                            Edit
+                                        </Button>
+                                        <Button
+                                            variant="danger"
+                                            size="sm"
+                                            onClick={() => setPendingDelete(halqa)}
+                                        >
+                                            Delete
+                                        </Button>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    )
+                })}
+            </div>
 
             <HalqaForm
-                open={modalOpen}
-                onClose={() => setModalOpen(false)}
-                onSuccess={() => { setModalOpen(false); fetchHalqas() }}
-                halqa={selectedHalqa}
+                open={formOpen}
+                onClose={() => setFormOpen(false)}
+                onSuccess={() => { setFormOpen(false); fetchHalqas() }}
+                halqa={editing}
             />
+
+            <Modal
+                open={!!pendingDelete}
+                onClose={() => setPendingDelete(null)}
+                title="Delete halqa"
+                sub={pendingDelete?.name}
+                width={420}
+                footer={
+                    <>
+                        <span className="hh-count">Assigned students lose their circle.</span>
+                        <div style={{ display: 'flex', gap: 9 }}>
+                            <Button variant="secondary" onClick={() => setPendingDelete(null)}>
+                                Cancel
+                            </Button>
+                            <Button variant="danger" onClick={handleDelete}>Delete</Button>
+                        </div>
+                    </>
+                }
+            >
+                <div className="hh-cell">
+                    Delete {pendingDelete?.name}? This cannot be undone.
+                </div>
+            </Modal>
         </div>
     )
 }

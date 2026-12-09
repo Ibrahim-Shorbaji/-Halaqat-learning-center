@@ -2,19 +2,24 @@ package com.qurancenter.quran_center.service;
 
 import com.qurancenter.quran_center.dto.request.RecordAttendanceRequest;
 import com.qurancenter.quran_center.dto.response.AttendanceResponse;
+import com.qurancenter.quran_center.dto.response.HalqaRollResponse;
 import com.qurancenter.quran_center.entity.Attendance;
 import com.qurancenter.quran_center.entity.Sheikh;
 import com.qurancenter.quran_center.entity.Student;
+import com.qurancenter.quran_center.enums.AttendanceStatus;
 import com.qurancenter.quran_center.exception.ResourceNotFoundException;
 import com.qurancenter.quran_center.repository.AttendanceRepository;
+import com.qurancenter.quran_center.repository.HalqaRepository;
 import com.qurancenter.quran_center.repository.SheikhRepository;
 import com.qurancenter.quran_center.repository.StudentRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -25,6 +30,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final AttendanceRepository attendanceRepository;
     private final StudentRepository studentRepository;
     private final SheikhRepository sheikhRepository;
+    private final HalqaRepository halqaRepository;
 
     @Override
     @Transactional
@@ -74,6 +80,37 @@ public class AttendanceServiceImpl implements AttendanceService {
                 .stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+    }
+
+    // Attendance has no halqa column, so a roll is the rows for the circle's
+    // current students on that date.
+    @Override
+    public HalqaRollResponse getRollByHalqa(Long halqaId, LocalDate sessionDate) {
+        if (!halqaRepository.existsById(halqaId)) {
+            throw new ResourceNotFoundException("Halqa not found with id: " + halqaId);
+        }
+
+        List<Attendance> rows = attendanceRepository.findByStudentHalqaIdAndSessionDate(halqaId, sessionDate);
+        Map<AttendanceStatus, Long> tally = rows.stream()
+                .collect(Collectors.groupingBy(Attendance::getStatus, Collectors.counting()));
+
+        return HalqaRollResponse.builder()
+                .halqaId(halqaId)
+                .sessionDate(sessionDate)
+                .saved(!rows.isEmpty())
+                .present(tally.getOrDefault(AttendanceStatus.PRESENT, 0L))
+                .late(tally.getOrDefault(AttendanceStatus.LATE, 0L))
+                .absent(tally.getOrDefault(AttendanceStatus.ABSENT, 0L))
+                .excused(tally.getOrDefault(AttendanceStatus.EXCUSED, 0L))
+                .total(studentRepository.findByHalqaId(halqaId).size())
+                .entries(rows.stream()
+                        .map(a -> HalqaRollResponse.Entry.builder()
+                                .studentId(a.getStudent().getId())
+                                .status(a.getStatus())
+                                .notes(a.getNotes())
+                                .build())
+                        .collect(Collectors.toList()))
+                .build();
     }
 
     // ── Helper ─────────────────────────────────────────────────────────────

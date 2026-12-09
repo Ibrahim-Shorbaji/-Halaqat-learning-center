@@ -1,112 +1,112 @@
 import { useEffect } from 'react'
-import { Modal, Form, Input, Button, message } from 'antd'
 import { createSheikh, updateSheikh } from '../../api/sheikhApi'
+import { useToast } from '../../store/toastContext'
+import useForm from '../../lib/useForm'
+import { Banner, Button, Field, Input, Modal } from '../../components/ui'
+
+const blank = () => ({
+    fullName: '', username: '', password: '', phone: '', email: '',
+})
 
 const SheikhForm = ({ open, onClose, onSuccess, sheikh }) => {
-    const [form] = Form.useForm()
     const isEdit = !!sheikh
+    const toast = useToast()
 
-    // Fill form when editing
+    const form = useForm({
+        initialValues: blank(),
+        validate: (v) => ({
+            fullName: !v.fullName.trim() ? 'Full name is required.' : null,
+            // Credentials are set once, at creation.
+            username: !isEdit && !v.username.trim() ? 'A username is required — they sign in with it.' : null,
+            password: !isEdit && v.password.trim().length < 6 ? 'Password must be at least 6 characters.' : null,
+        }),
+    })
+
+    const { reset } = form
+
     useEffect(() => {
-        if (sheikh) {
-            form.setFieldsValue({
-                fullName: sheikh.fullName,
-                phone: sheikh.phone,
-                email: sheikh.email,
-            })
-        } else {
-            form.resetFields()
-        }
-    }, [sheikh, form])
+        if (!open) return
+        reset(sheikh
+            ? { ...blank(), fullName: sheikh.fullName || '', phone: sheikh.phone || '', email: sheikh.email || '' }
+            : blank())
+    }, [open, sheikh, reset])
 
-    const onFinish = async (values) => {
-        try {
-            if (isEdit) {
-                await updateSheikh(sheikh.id, values)
-                message.success('Sheikh updated successfully')
-            } else {
-                await createSheikh(values)
-                message.success('Sheikh created successfully')
-            }
-            form.resetFields()
-            onSuccess()
-        } catch (error) {
-            const data = error.response?.data
-            if (data?.fields) {
-                const fieldErrors = Object.entries(data.fields).map(([name, message]) => ({
-                    name,
-                    errors: [message]
-                }))
-                form.setFields(fieldErrors)
-            } else {
-                message.error(data?.message || 'Something went wrong')
-            }
+    const onSubmit = form.handleSubmit(async (values) => {
+        const payload = {
+            fullName: values.fullName.trim(),
+            phone: values.phone.trim() || null,
+            email: values.email.trim() || null,
+            ...(isEdit ? {} : {
+                username: values.username.trim(),
+                password: values.password,
+            }),
         }
-    }
+
+        if (isEdit) {
+            await updateSheikh(sheikh.id, payload)
+            toast(`${payload.fullName} updated`)
+        } else {
+            await createSheikh(payload)
+            toast(`${payload.fullName} added to the teaching staff`)
+        }
+        onSuccess()
+    })
 
     return (
         <Modal
-            title={isEdit ? 'Edit Sheikh' : 'Add New Sheikh'}
             open={open}
-            onCancel={() => {
-                form.resetFields()
-                onClose()
-            }}
-            footer={null}
-            width={500}
+            onClose={onClose}
+            title={isEdit ? 'Edit sheikh' : 'Add sheikh'}
+            sub={isEdit
+                ? 'Credentials are set once, when the account is created.'
+                : 'Creates a sheikh account with teaching permissions.'}
+            width={520}
+            footer={
+                <>
+                    <span className="hh-count">They sign in with the username and password.</span>
+                    <div style={{ display: 'flex', gap: 9 }}>
+                        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+                        <Button onClick={onSubmit} disabled={form.submitting}>
+                            {form.submitting ? 'Saving…' : isEdit ? 'Save changes' : 'Add sheikh'}
+                        </Button>
+                    </div>
+                </>
+            }
         >
-            <Form
-                form={form}
-                layout="vertical"
-                onFinish={onFinish}
-                style={{ marginTop: '16px' }}
-            >
-                <Form.Item
-                    label="Full Name"
-                    name="fullName"
-                    rules={[{ required: true, message: 'Please enter full name' }]}
-                >
-                    <Input placeholder="e.g. Sheikh Ahmad Al-Mansour" />
-                </Form.Item>
+            <form onSubmit={onSubmit} noValidate className="hh-form-grid">
+                <Field label="Full name" error={form.errors.fullName} span={2}>
+                    <Input {...form.field('fullName')} placeholder="Ibrahim Shorbaji" />
+                </Field>
 
-                {/* Username and Password only shown when adding */}
                 {!isEdit && (
                     <>
-                        <Form.Item
-                            label="Username"
-                            name="username"
-                            rules={[{ required: true, message: 'Please enter username' }]}
-                        >
-                            <Input placeholder="e.g. sheikh_ahmad" />
-                        </Form.Item>
+                        <Field label="Username" error={form.errors.username}>
+                            <Input {...form.field('username')} autoComplete="off" placeholder="ibrahim" />
+                        </Field>
 
-                        <Form.Item
-                            label="Password"
-                            name="password"
-                            rules={[{ required: true, message: 'Please enter password' }]}
-                        >
-                            <Input.Password placeholder="Enter password" />
-                        </Form.Item>
+                        <Field label="Temporary password" error={form.errors.password}>
+                            <Input
+                                {...form.field('password')}
+                                type="password"
+                                autoComplete="new-password"
+                                placeholder="at least 6 characters"
+                            />
+                        </Field>
                     </>
                 )}
 
-                <Form.Item label="Phone" name="phone">
-                    <Input placeholder="e.g. 0599999999" />
-                </Form.Item>
+                <Field label="Phone">
+                    <Input {...form.field('phone')} mono placeholder="+962 79 000 0000" />
+                </Field>
 
-                <Form.Item label="Email" name="email">
-                    <Input placeholder="e.g. sheikh@center.com" />
-                </Form.Item>
+                <Field label="Email">
+                    <Input {...form.field('email')} type="email" placeholder="sheikh@center.com" />
+                </Field>
 
-                <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
-                    <Button onClick={onClose} style={{ marginRight: '8px' }}>
-                        Cancel
-                    </Button>
-                    <Button type="primary" htmlType="submit">
-                        {isEdit ? 'Save Changes' : 'Add Sheikh'}
-                    </Button>
-                </Form.Item>
-            </Form>
+                {form.error && (
+                    <div style={{ gridColumn: 'span 2' }}><Banner>{form.error}</Banner></div>
+                )}
+            </form>
         </Modal>
     )
 }

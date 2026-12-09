@@ -1,295 +1,202 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
-    Table, Button, Tag, Space, Popconfirm, message,
-    Modal, Form, Input, DatePicker, Select
-} from 'antd'
-import { PlusOutlined, DeleteOutlined, CheckOutlined } from '@ant-design/icons'
-import {
-    getHomeworkByStudent, createHomework,
-    markAsReviewed, deleteHomework
+    getHomeworkByStudent, createHomework, markAsReviewed, deleteHomework,
 } from '../../../api/homeworkApi'
-import { getAllSheikhs } from '../../../api/sheikhApi'
-import dayjs from 'dayjs'
+import { useToast } from '../../../store/toastContext'
+import useForm from '../../../lib/useForm'
+import { portionLabel, shortDate } from '../../../lib/format'
+import {
+    Banner, Button, Card, EmptyState, Field, Input, Modal, Pill,
+} from '../../../components/ui'
 
-const HomeworkTab = ({ studentId }) => {
-    const [homeworks, setHomeworks] = useState([])
-    const [sheikhs, setSheikhs] = useState([])
-    const [loading, setLoading] = useState(false)
-    const [modalOpen, setModalOpen] = useState(false)
-    const [form] = Form.useForm()
+const today = () => new Date().toISOString().slice(0, 10)
 
-    const fetchHomework = async () => {
+const blank = () => ({
+    fromSurah: '', fromAyah: '', toSurah: '', toAyah: '',
+    dueDate: '', instructions: '',
+})
+
+const HomeworkTab = ({ studentId, student, canManage }) => {
+    const [homework, setHomework] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [formOpen, setFormOpen] = useState(false)
+    const toast = useToast()
+
+    const form = useForm({
+        initialValues: blank(),
+        validate: (v) => ({
+            fromSurah: !v.fromSurah.trim() ? 'Say where the portion starts.' : null,
+            toSurah: !v.toSurah.trim() ? 'Say where it ends.' : null,
+            dueDate: !v.dueDate ? 'Pick a due date.' : null,
+        }),
+    })
+
+    const fetchHomework = useCallback(async () => {
         setLoading(true)
         try {
             const res = await getHomeworkByStudent(studentId)
-            setHomeworks(res.data)
+            setHomework(res.data)
         } catch {
-            message.error('Failed to load homework')
+            toast('Could not load homework')
         } finally {
             setLoading(false)
         }
-    }
-
-    useEffect(() => {
-        fetchHomework()
-        const fetchSheikhs = async () => {
-            try {
-                const res = await getAllSheikhs()
-                setSheikhs(res.data)
-            } catch {
-                message.error('Failed to load sheikhs')
-            }
-        }
-        fetchSheikhs()
     }, [studentId])
 
-    const handleMarkReviewed = async (id) => {
+    useEffect(() => { fetchHomework() }, [fetchHomework])
+
+    const onSubmit = form.handleSubmit(async (values) => {
+        // The assigning sheikh is the one teaching the student's circle.
+        if (!student?.sheikhId) {
+            throw new Error('This student has no circle, so there is no sheikh to assign from.')
+        }
+
+        await createHomework({
+            studentId: Number(studentId),
+            sheikhId: student.sheikhId,
+            fromSurah: values.fromSurah.trim(),
+            fromAyah: values.fromAyah === '' ? null : Number(values.fromAyah),
+            toSurah: values.toSurah.trim(),
+            toAyah: values.toAyah === '' ? null : Number(values.toAyah),
+            assignedDate: today(),
+            dueDate: values.dueDate,
+            instructions: values.instructions.trim() || null,
+        })
+        toast('Homework assigned')
+        setFormOpen(false)
+        form.reset(blank())
+        fetchHomework()
+    })
+
+    const handleReview = async (id) => {
         try {
             await markAsReviewed(id)
-            message.success('Marked as reviewed!')
+            toast('Marked reviewed')
             fetchHomework()
-        } catch {
-            message.error('Failed to update homework')
+        } catch (error) {
+            toast(error.response?.data?.message || 'Could not update homework')
         }
     }
 
     const handleDelete = async (id) => {
         try {
             await deleteHomework(id)
-            message.success('Homework deleted')
-            fetchHomework()
-        } catch {
-            message.error('Failed to delete homework')
-        }
-    }
-
-    const onFinish = async (values) => {
-        try {
-            const payload = {
-                ...values,
-                studentId: parseInt(studentId),
-                assignedDate: values.assignedDate
-                    ? values.assignedDate.format('YYYY-MM-DD') : null,
-                dueDate: values.dueDate
-                    ? values.dueDate.format('YYYY-MM-DD') : null,
-            }
-            await createHomework(payload)
-            message.success('Homework assigned!')
-            form.resetFields()
-            setModalOpen(false)
+            toast('Homework removed')
             fetchHomework()
         } catch (error) {
-            message.error(error.response?.data?.message || 'Something went wrong')
+            toast(error.response?.data?.message || 'Could not remove homework')
         }
     }
 
-    const columns = [
-        {
-            title: 'Assigned',
-            dataIndex: 'assignedDate',
-            key: 'assignedDate',
-            render: (date) => date || '—'
-        },
-        {
-            title: 'Due Date',
-            dataIndex: 'dueDate',
-            key: 'dueDate',
-            render: (date) => date || '—'
-        },
-        {
-            title: 'Sheikh',
-            dataIndex: 'sheikhName',
-            key: 'sheikhName',
-        },
-        {
-            title: 'Memorize',
-            key: 'memorize',
-            render: (_, record) => (
-                <span>
-                    {record.fromSurah} ({record.fromAyah}) →{' '}
-                    {record.toSurah} ({record.toAyah})
-                </span>
-            )
-        },
-        {
-            title: 'Instructions',
-            dataIndex: 'instructions',
-            key: 'instructions',
-            render: (text) => text || '—'
-        },
-        {
-            title: 'Status',
-            dataIndex: 'status',
-            key: 'status',
-            render: (status) => (
-                <Tag color={status === 'REVIEWED' ? 'green' : 'orange'}>
-                    {status}
-                </Tag>
-            )
-        },
-        {
-            title: 'Actions',
-            key: 'actions',
-            render: (_, record) => (
-                <Space>
-                    {record.status === 'PENDING' && (
-                        <Button
-                            type="primary"
-                            icon={<CheckOutlined />}
-                            size="small"
-                            onClick={() => handleMarkReviewed(record.id)}
-                        >
-                            Mark Reviewed
+    return (
+        <>
+            <Card style={{ maxWidth: 760 }}>
+                <Card.Header
+                    title="Homework"
+                    action={canManage && (
+                        <Button variant="secondary" size="sm" onClick={() => setFormOpen(true)}>
+                            Assign homework
                         </Button>
                     )}
-                    <Popconfirm
-                        title="Delete this homework?"
-                        onConfirm={() => handleDelete(record.id)}
-                        okText="Yes"
-                        cancelText="No"
-                        okButtonProps={{ danger: true }}
-                    >
-                        <Button danger icon={<DeleteOutlined />} size="small">
-                            Delete
-                        </Button>
-                    </Popconfirm>
-                </Space>
-            )
-        }
-    ]
+                />
 
-    return (
-        <div>
-            {/* Header */}
-            <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '16px'
-            }}>
-                <span style={{ fontWeight: 'bold' }}>
-                    {homeworks.filter(h => h.status === 'PENDING').length} Pending
-                    {' / '}
-                    {homeworks.length} Total
-                </span>
-                <Button
-                    type="primary"
-                    icon={<PlusOutlined />}
-                    onClick={() => setModalOpen(true)}
-                >
-                    Assign Homework
-                </Button>
-            </div>
+                {loading && <EmptyState>Loading…</EmptyState>}
 
-            {/* Homework table */}
-            <Table
-                columns={columns}
-                dataSource={homeworks}
-                rowKey="id"
-                loading={loading}
-                pagination={{ pageSize: 5 }}
-                locale={{ emptyText: 'No homework assigned yet' }}
-            />
+                {!loading && homework.length === 0 && (
+                    <EmptyState>Nothing assigned yet.</EmptyState>
+                )}
 
-            {/* Assign modal */}
+                {!loading && homework.map((item) => {
+                    const reviewed = item.status === 'REVIEWED'
+                    return (
+                        <div key={item.id} className="hh-list-row">
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <div className="hh-list-title">{portionLabel(item)}</div>
+                                <div className="hh-list-sub">
+                                    Due {shortDate(item.dueDate)}
+                                    {item.instructions ? ` · ${item.instructions}` : ''}
+                                </div>
+                            </div>
+
+                            <Pill tone={reviewed ? 'green' : 'gold'}>
+                                {reviewed ? 'Reviewed' : 'Assigned'}
+                            </Pill>
+
+                            {canManage && (
+                                <>
+                                    {!reviewed && (
+                                        <Button
+                                            variant="soft"
+                                            size="sm"
+                                            onClick={() => handleReview(item.id)}
+                                        >
+                                            Mark reviewed
+                                        </Button>
+                                    )}
+                                    <Button
+                                        variant="danger"
+                                        size="sm"
+                                        onClick={() => handleDelete(item.id)}
+                                    >
+                                        Remove
+                                    </Button>
+                                </>
+                            )}
+                        </div>
+                    )
+                })}
+            </Card>
+
             <Modal
-                title="Assign Homework"
-                open={modalOpen}
-                onCancel={() => { form.resetFields(); setModalOpen(false) }}
-                footer={null}
-                width={600}
+                open={formOpen}
+                onClose={() => setFormOpen(false)}
+                title="Assign homework"
+                sub={student?.fullName}
+                width={520}
+                footer={
+                    <>
+                        <span className="hh-count">The student sees this in their portal.</span>
+                        <div style={{ display: 'flex', gap: 9 }}>
+                            <Button variant="secondary" onClick={() => setFormOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button onClick={onSubmit} disabled={form.submitting}>
+                                {form.submitting ? 'Assigning…' : 'Assign'}
+                            </Button>
+                        </div>
+                    </>
+                }
             >
-                <Form form={form} layout="vertical" onFinish={onFinish}
-                    style={{ marginTop: '16px' }}>
+                <form
+                    onSubmit={onSubmit}
+                    noValidate
+                    style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 16px' }}
+                >
+                    <Field label="From surah" error={form.errors.fromSurah}>
+                        <Input {...form.field('fromSurah')} placeholder="Al-Mulk" />
+                    </Field>
+                    <Field label="From ayah">
+                        <Input {...form.field('fromAyah')} mono inputMode="numeric" placeholder="1" />
+                    </Field>
+                    <Field label="To surah" error={form.errors.toSurah}>
+                        <Input {...form.field('toSurah')} placeholder="Al-Mulk" />
+                    </Field>
+                    <Field label="To ayah">
+                        <Input {...form.field('toAyah')} mono inputMode="numeric" placeholder="15" />
+                    </Field>
+                    <Field label="Due date" error={form.errors.dueDate}>
+                        <Input {...form.field('dueDate')} type="date" />
+                    </Field>
+                    <Field label="Instructions" hint="optional" span={2}>
+                        <Input {...form.field('instructions')} placeholder="Memorize, ready for tasmee" />
+                    </Field>
 
-                    <Form.Item
-                        label="Sheikh"
-                        name="sheikhId"
-                        rules={[{ required: true, message: 'Please select a sheikh' }]}
-                    >
-                        <Select
-                            placeholder="Select sheikh"
-                            showSearch
-                            optionFilterProp="label"
-                            options={sheikhs.map(s => ({
-                                value: s.id,
-                                label: s.fullName
-                            }))}
-                        />
-                    </Form.Item>
-
-                    <div style={{ display: 'flex', gap: '16px' }}>
-                        <Form.Item
-                            label="From Surah"
-                            name="fromSurah"
-                            style={{ flex: 1 }}
-                            rules={[{ required: true, message: 'Required' }]}
-                        >
-                            <Input placeholder="e.g. Al-Fatiha" />
-                        </Form.Item>
-                        <Form.Item
-                            label="From Ayah"
-                            name="fromAyah"
-                            style={{ flex: 1 }}
-                            rules={[{ required: true, message: 'Required' }]}
-                        >
-                            <Input type="number" min={1} placeholder="e.g. 1" />
-                        </Form.Item>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '16px' }}>
-                        <Form.Item
-                            label="To Surah"
-                            name="toSurah"
-                            style={{ flex: 1 }}
-                            rules={[{ required: true, message: 'Required' }]}
-                        >
-                            <Input placeholder="e.g. Al-Baqarah" />
-                        </Form.Item>
-                        <Form.Item
-                            label="To Ayah"
-                            name="toAyah"
-                            style={{ flex: 1 }}
-                            rules={[{ required: true, message: 'Required' }]}
-                        >
-                            <Input type="number" min={1} placeholder="e.g. 5" />
-                        </Form.Item>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '16px' }}>
-                        <Form.Item
-                            label="Assigned Date"
-                            name="assignedDate"
-                            style={{ flex: 1 }}
-                        >
-                            <DatePicker style={{ width: '100%' }} defaultValue={dayjs()} />
-                        </Form.Item>
-                        <Form.Item
-                            label="Due Date"
-                            name="dueDate"
-                            style={{ flex: 1 }}
-                        >
-                            <DatePicker style={{ width: '100%' }} />
-                        </Form.Item>
-                    </div>
-
-                    <Form.Item label="Instructions" name="instructions">
-                        <Input.TextArea rows={3}
-                            placeholder="Any specific instructions..." />
-                    </Form.Item>
-
-                    <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
-                        <Button onClick={() => setModalOpen(false)}
-                            style={{ marginRight: '8px' }}>
-                            Cancel
-                        </Button>
-                        <Button type="primary" htmlType="submit">
-                            Assign
-                        </Button>
-                    </Form.Item>
-                </Form>
+                    {form.error && (
+                        <div style={{ gridColumn: 'span 2' }}><Banner>{form.error}</Banner></div>
+                    )}
+                </form>
             </Modal>
-        </div>
+        </>
     )
 }
 

@@ -1,169 +1,172 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Space, Popconfirm, message, Tag } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons'
+import { useNavigate } from 'react-router-dom'
 import { getAllSheikhs, deleteSheikh } from '../../api/sheikhApi'
+import { useAuth } from '../../store/authStore.jsx'
+import { useToast } from '../../store/toastContext'
+import { shortDate } from '../../lib/format'
+import {
+    Avatar, Button, DataTable, EmptyState, Modal, Pill,
+} from '../../components/ui'
 import SheikhForm from './SheikhForm'
 
 const SheikhsPage = () => {
     const [sheikhs, setSheikhs] = useState([])
-    const [loading, setLoading] = useState(false)
-    const [modalOpen, setModalOpen] = useState(false)
-    const [selectedSheikh, setSelectedSheikh] = useState(null)
+    const [loading, setLoading] = useState(true)
+    const [formOpen, setFormOpen] = useState(false)
+    const [editing, setEditing] = useState(null)
+    const [pendingDelete, setPendingDelete] = useState(null)
 
-    // Load all sheikhs when page opens
+    const navigate = useNavigate()
+    const { user } = useAuth()
+    const toast = useToast()
+
     const fetchSheikhs = async () => {
         setLoading(true)
         try {
             const response = await getAllSheikhs()
             setSheikhs(response.data)
-        } catch (error) {
-            message.error('Failed to load sheikhs')
+        } catch {
+            toast('Could not load sheikhs')
         } finally {
             setLoading(false)
         }
     }
 
-    useEffect(() => {
-        fetchSheikhs()
-    }, [])
+    useEffect(() => { fetchSheikhs() }, [])
 
-    // Open modal for editing
-    const handleEdit = (sheikh) => {
-        setSelectedSheikh(sheikh)
-        setModalOpen(true)
-    }
-
-    // Open modal for adding
-    const handleAdd = () => {
-        setSelectedSheikh(null)
-        setModalOpen(true)
-    }
-
-    // Delete sheikh
-    const handleDelete = async (id) => {
+    const handleDelete = async () => {
+        const sheikh = pendingDelete
+        setPendingDelete(null)
         try {
-            await deleteSheikh(id)
-            message.success('Sheikh deleted successfully')
+            await deleteSheikh(sheikh.id)
+            toast(`${sheikh.fullName} removed`)
             fetchSheikhs()
         } catch (error) {
-            message.error('Failed to delete sheikh')
+            toast(error.response?.data?.message || 'Could not delete sheikh')
         }
     }
 
-    // Called when form is submitted successfully
-    const handleFormSuccess = () => {
-        setModalOpen(false)
-        fetchSheikhs()
-    }
-
     const columns = [
-        {
-            title: '#',
-            dataIndex: 'id',
-            key: 'id',
-            width: 60,
-        },
-        {
-            title: 'Full Name',
-            dataIndex: 'fullName',
-            key: 'fullName',
-        },
-        {
-            title: 'Username',
-            dataIndex: 'username',
-            key: 'username',
-        },
-        {
-            title: 'Phone',
-            dataIndex: 'phone',
-            key: 'phone',
-            render: (phone) => phone || '—',
-        },
-        {
-            title: 'Email',
-            dataIndex: 'email',
-            key: 'email',
-            render: (email) => email || '—',
-        },
-        {
-            title: 'Halqas',
-            dataIndex: 'halqaCount',
-            key: 'halqaCount',
-            render: (count) => <Tag color="blue">{count} Halqa(s)</Tag>,
-        },
-        {
-            title: 'Actions',
-            key: 'actions',
-            render: (_, record) => (
-                <Space>
-                    <Button
-                        type="primary"
-                        icon={<EditOutlined />}
-                        size="small"
-                        onClick={() => handleEdit(record)}
-                    >
-                        Edit
-                    </Button>
-                    <Popconfirm
-                        title="Delete Sheikh"
-                        description="Are you sure you want to delete this sheikh?"
-                        onConfirm={() => handleDelete(record.id)}
-                        okText="Yes"
-                        cancelText="No"
-                        okButtonProps={{ danger: true }}
-                    >
-                        <Button
-                            danger
-                            icon={<DeleteOutlined />}
-                            size="small"
-                        >
-                            Delete
-                        </Button>
-                    </Popconfirm>
-                </Space>
-            ),
-        },
+        { key: 'sheikh', label: 'Sheikh', width: '1.45fr' },
+        { key: 'halqas', label: 'Halqas', width: '1fr' },
+        { key: 'riwayah', label: 'Riwayah', width: '1fr' },
+        { key: 'students', label: 'Students', width: '78px' },
+        { key: 'standing', label: 'Standing', width: '96px' },
+        { key: 'actions', label: '', width: '128px' },
     ]
 
+    const totalHalqas = sheikhs.reduce((sum, s) => sum + (s.halqaCount || 0), 0)
+
     return (
-        <div>
-            {/* Page header */}
-            <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '24px'
-            }}>
-                <div>
-                    <h2 style={{ margin: 0 }}>Sheikhs</h2>
-                    <p style={{ margin: 0, color: '#888' }}>Manage all sheikhs in the center</p>
-                </div>
-                <Button
-                    type="primary"
-                    icon={<PlusOutlined />}
-                    onClick={handleAdd}
-                    size="large"
-                >
-                    Add Sheikh
+        <div className="hh-enter">
+            <div className="hh-toolbar">
+                <span className="hh-count">
+                    {sheikhs.length} sheikhs · {totalHalqas} circles covered
+                </span>
+                <Button onClick={() => { setEditing(null); setFormOpen(true) }}>
+                    Add sheikh
                 </Button>
             </div>
 
-            {/* Sheikhs table */}
-            <Table
+            <DataTable
                 columns={columns}
-                dataSource={sheikhs}
-                rowKey="id"
-                loading={loading}
-                pagination={{ pageSize: 10 }}
+                empty={!loading && sheikhs.length === 0 && (
+                    <EmptyState>No sheikhs yet.</EmptyState>
+                )}
+            >
+                {loading
+                    ? <EmptyState>Loading…</EmptyState>
+                    : sheikhs.map((sheikh) => {
+                        const isYou = sheikh.userId === user?.id
+                        const hasHalqas = (sheikh.halqaCount || 0) > 0
+
+                        return (
+                            <DataTable.Row
+                                key={sheikh.id}
+                                onClick={hasHalqas
+                                    ? () => navigate(`/halqas?sheikh=${encodeURIComponent(sheikh.fullName)}`)
+                                    : undefined}
+                            >
+                                <div className="hh-person">
+                                    <Avatar name={sheikh.fullName} tone={isYou ? 'gold' : 'cream'} size={34} />
+                                    <div className="hh-person-text">
+                                        <div className="hh-person-name">{sheikh.fullName}</div>
+                                        <div className="hh-person-meta">
+                                            {sheikh.phone || 'no phone'}
+                                            {sheikh.createdAt ? ` · since ${shortDate(sheikh.createdAt)}` : ''}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="hh-cell">
+                                    {hasHalqas
+                                        ? `${sheikh.halqaCount} ${sheikh.halqaCount === 1 ? 'halqa' : 'halqas'}`
+                                        : 'Unassigned'}
+                                </div>
+
+                                {/* Riwayah and student count arrive with B4. */}
+                                <div className="hh-cell">{sheikh.ijazah || '—'}</div>
+                                <div className="hh-cell-mono">{sheikh.studentCount ?? '—'}</div>
+
+                                <div>
+                                    <Pill tone={isYou ? 'gold' : sheikh.onLeave ? 'neutral' : 'green'}>
+                                        {isYou ? 'You' : sheikh.onLeave ? 'On leave' : 'Active'}
+                                    </Pill>
+                                </div>
+
+                                <div
+                                    className="hh-cell-actions"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => { setEditing(sheikh); setFormOpen(true) }}
+                                    >
+                                        Edit
+                                    </Button>
+                                    <Button
+                                        variant="danger"
+                                        size="sm"
+                                        onClick={() => setPendingDelete(sheikh)}
+                                    >
+                                        Delete
+                                    </Button>
+                                </div>
+                            </DataTable.Row>
+                        )
+                    })}
+            </DataTable>
+
+            <SheikhForm
+                open={formOpen}
+                onClose={() => setFormOpen(false)}
+                onSuccess={() => { setFormOpen(false); fetchSheikhs() }}
+                sheikh={editing}
             />
 
-            {/* Add/Edit modal */}
-            <SheikhForm
-                open={modalOpen}
-                onClose={() => setModalOpen(false)}
-                onSuccess={handleFormSuccess}
-                sheikh={selectedSheikh}
-            />
+            <Modal
+                open={!!pendingDelete}
+                onClose={() => setPendingDelete(null)}
+                title="Remove sheikh"
+                sub={pendingDelete?.fullName}
+                width={420}
+                footer={
+                    <>
+                        <span className="hh-count">Their circles become unassigned.</span>
+                        <div style={{ display: 'flex', gap: 9 }}>
+                            <Button variant="secondary" onClick={() => setPendingDelete(null)}>
+                                Cancel
+                            </Button>
+                            <Button variant="danger" onClick={handleDelete}>Remove</Button>
+                        </div>
+                    </>
+                }
+            >
+                <div className="hh-cell">
+                    Remove {pendingDelete?.fullName} from the teaching staff? This cannot be undone.
+                </div>
+            </Modal>
         </div>
     )
 }

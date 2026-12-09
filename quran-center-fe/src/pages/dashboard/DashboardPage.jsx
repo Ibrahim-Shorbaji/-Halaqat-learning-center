@@ -1,17 +1,6 @@
-import { useEffect, useState } from 'react'
-import { useAuth } from '../../store/authStore.jsx'
-import AdminDashboard from './AdminDashboard'
-import SheikhDashboard from './SheikhDashboard'
-import StudentDashboard from './StudentDashboard'
+import StaffDashboard from './StaffDashboard'
 
-const DashboardPage = () => {
-    const { user } = useAuth()
-
-    if (user?.role === 'ADMIN') return <AdminDashboard />
-    if (user?.role === 'SHEIKH') return <SheikhDashboard />
-    if (user?.role === 'STUDENT') return <StudentDashboard />
-
-    return null
-}
+// /dashboard is staff-only — students are routed to /portal instead.
+const DashboardPage = () => <StaffDashboard />
 
 export default DashboardPage
